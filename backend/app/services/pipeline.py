@@ -4,6 +4,7 @@ from dataclasses import asdict
 from typing import Callable
 
 from .cache import load_demo_cache, save_demo_cache
+from .card_schema import CircularCard
 from .extractors import extract_amounts, extract_dates
 from .glossary import GLOSSARY_REVIEW_STATUS
 from .llm_client import generate_validated_card
@@ -13,6 +14,22 @@ from .pdf_extract import ExtractedBlock, extract_pdf_blocks
 from .sentences import build_sentences
 from .two_key import apply_two_key_rule
 from .upload import ValidatedUpload
+
+
+def _hide_unverified_critical(card: CircularCard) -> CircularCard:
+    safe = card.model_copy(deep=True)
+    flagged = False
+    if safe.deadline.status == "check":
+        safe.deadline.value = ""
+        flagged = True
+    for item in safe.money:
+        if item.status == "check":
+            item.amount = ""
+            item.text = ""
+            flagged = True
+    if flagged:
+        safe.audio_script = ""
+    return safe
 
 
 def process_document_in_memory(
@@ -125,7 +142,7 @@ def simplify_document_in_memory(
             from_cache = True
             return {
                 **extracted,
-                "card": cached["card"],
+                "card": _hide_unverified_critical(CircularCard.model_validate(cached["card"])).model_dump(),
                 "two_key_notes": cached.get("two_key_notes", []),
                 "from_cache": True,
                 "review_status": GLOSSARY_REVIEW_STATUS,
@@ -150,7 +167,7 @@ def simplify_document_in_memory(
         regex_amounts=extracted["amounts"],
         sentence_lookup=sentence_lookup,
     )
-    card_dict = verified_card.model_dump()
+    card_dict = _hide_unverified_critical(verified_card).model_dump()
 
     if use_demo_cache:
         save_demo_cache(
