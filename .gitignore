@@ -1,0 +1,28 @@
+# Secrets and local env
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+.pytest_cache/
+
+# Node / Frontend
+node_modules/
+dist/
+frontend/dist/
+frontend/.vite/
+
+# Runtime caches and temporary files
+backend/cache/
+backend/uploads/
+*.mp3
+
+# OS / Editor
+.DS_Store
+Thumbs.db

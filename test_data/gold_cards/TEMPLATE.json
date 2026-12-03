@@ -1,0 +1,43 @@
+{
+  "language": "en",
+  "title": "",
+  "issuing_body": "",
+  "deadline": {
+    "value": "",
+    "source_ids": [],
+    "status": "verified"
+  },
+  "applies_to": [
+    {
+      "text": "",
+      "source_ids": []
+    }
+  ],
+  "documents": [
+    {
+      "text": "",
+      "source_ids": []
+    }
+  ],
+  "steps": [
+    {
+      "text": "",
+      "source_ids": []
+    }
+  ],
+  "money": [
+    {
+      "text": "",
+      "amount": "",
+      "source_ids": [],
+      "status": "verified"
+    }
+  ],
+  "warnings": [
+    {
+      "text": "",
+      "source_ids": []
+    }
+  ],
+  "audio_script": ""
+}
