@@ -47,6 +47,7 @@
 ---
 
 ## 3. Known Risks
+0. **Critical-field display guard:** Unverified deadline and money values are now removed from API responses and demo cache entries; the audio script is cleared when either is flagged. The card shows the verification badge and source citations. This needs a full dependency-backed regression run on a prepared machine.
 1. **Neighbouring-sentence deadline cue (`has_deadline_cue`):** In `backend/app/services/extractors.py`, `has_deadline_cue` checks the current sentence or either neighbour when no explicit issue-date cue appears. It can wrongly mark an issue, event, or start date sitting near a deadline sentence. Phase 3's `two_key.py` treats `has_deadline_cue` **only as a hint** and flags unclear/conflicting/old/commencement dates as `"Verify with the office"` (`"check"`).
 2. **Free-tier LLM data usage:** Google's Gemini Free Tier outside EEA/UK/Switzerland may use inputs/outputs for product improvement/training (`https://ai.google.dev/gemini-api/terms`). Therefore, only masked text is sent and the Home screen displays a warning to upload **public circulars only**.
 

@@ -30,8 +30,11 @@ export default function CircularCard({
   const lang = card?.language || 'en'
   const t = LABELS[lang] || LABELS.en
 
-  const daysLeft = card?.deadline?.value ? computeDaysLeft(card.deadline.value) : null
+  const verifiedDeadline = card?.deadline?.status === 'verified' ? card.deadline.value : ''
+  const daysLeft = verifiedDeadline ? computeDaysLeft(verifiedDeadline) : null
   const docs = card?.documents || []
+  const hasUnverifiedCriticalFact = Boolean(card?.deadline?.value && !verifiedDeadline) ||
+    (card?.money || []).some((item) => item.status !== 'verified')
   const doneCount = docs.filter((_, idx) => Boolean(checkedDocs[idx])).length
 
   const toggleDoc = (idx) => {
@@ -63,7 +66,7 @@ export default function CircularCard({
         </div>
         {card.deadline?.value ? (
           <div className="row-actions">
-            <span className="nc-deadline-value">{card.deadline.value}</span>
+            {verifiedDeadline && <span className="nc-deadline-value">{verifiedDeadline}</span>}
             {daysLeft !== null && (
               <span className={`status-pill ${daysLeft < 0 ? 'status-err' : 'status-ok'}`}>
                 {t.daysLeft(daysLeft)}
@@ -155,7 +158,7 @@ export default function CircularCard({
           <ul className="nc-list">
             {card.money.map((item, idx) => (
               <li key={idx}>
-                <strong>{item.amount || ''}</strong> {item.text}{' '}
+                {item.status === 'verified' && <strong>{item.amount || ''}</strong>} {item.status === 'verified' ? item.text : ''}{' '}
                 {item.status === 'check' && (
                   <span className="status-pill status-warn">{t.verifyBadge}</span>
                 )}{' '}
@@ -189,10 +192,14 @@ export default function CircularCard({
       <div className="nc-section nc-footer">
         <div className="nc-label">8. {t.sections.footer}</div>
 
-        <AudioPlayer script={card.audio_script} language={lang} />
+        {hasUnverifiedCriticalFact ? (
+          <p className="status-pill status-warn">Audio summary is unavailable until flagged dates and amounts are checked against the original.</p>
+        ) : (
+          <AudioPlayer script={card.audio_script} language={lang} />
+        )}
 
         <div className="row-actions" style={{ marginTop: 12 }}>
-          {card.deadline?.value && (
+          {verifiedDeadline && (
             <button
               type="button"
               className="btn btn-sm"
