@@ -83,6 +83,11 @@ def _extract_json_object(raw_text: str) -> str:
     fence = re.search(r"```(?:json)?\s*([\s\S]*?)```", cleaned, re.IGNORECASE)
     if fence:
         cleaned = fence.group(1).strip()
+    try:
+        json.loads(cleaned)
+        return cleaned
+    except json.JSONDecodeError:
+        pass
     start = cleaned.find("{")
     end = cleaned.rfind("}")
     if start != -1 and end != -1 and end > start:
@@ -158,6 +163,8 @@ def generate_validated_card(
         raw = caller(prompt, model_name)
         try:
             payload = json.loads(_extract_json_object(raw))
+            if not isinstance(payload, dict):
+                raise ValueError("Expected a JSON object for the circular card.")
             payload["language"] = target_language
             card = CircularCard.model_validate(payload)
             id_errors = validate_card_source_ids(card, valid_ids)

@@ -5,10 +5,12 @@ const INDIC_DIGIT_MAP = {
   '౦': '0', '౧': '1', '౨': '2', '౩': '3', '౪': '4', '౫': '5', '౬': '6', '౭': '7', '౮': '8', '౯': '9',
 }
 
-const MONTHS = {
-  jan: 1, january: 1, feb: 2, february: 2, mar: 3, march: 3, apr: 4, april: 4,
-  may: 5, jun: 6, june: 6, jul: 7, july: 7, aug: 8, august: 8,
-  sep: 9, sept: 9, september: 9, oct: 10, october: 10, nov: 11, november: 11, dec: 12, december: 12,
+import { MONTHS } from './months.js'
+
+function validDate(year, month, day) {
+  if (year < 1900 || year > 2100 || month < 1 || month > 12 || day < 1 || day > 31) return null
+  const date = new Date(year, month - 1, day)
+  return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day ? date : null
 }
 
 function normalizeDigits(text) {
@@ -19,20 +21,25 @@ export function parseDeadlineDate(value) {
   const norm = normalizeDigits(value).trim()
   if (!norm) return null
 
-  const iso = norm.match(/(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/)
+  const iso = norm.match(/(?<!\d)(\d{4})\s*[-/.]\s*(\d{1,2})\s*[-/.]\s*(\d{1,2})(?!\d)/)
   if (iso) {
-    return new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]))
+    return validDate(Number(iso[1]), Number(iso[2]), Number(iso[3]))
   }
 
-  const dmy = norm.match(/(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})/)
+  const dmy = norm.match(/(?<!\d)(\d{1,2})\s*[-/.]\s*(\d{1,2})\s*[-/.]\s*(\d{2,4})(?!\d)/)
   if (dmy) {
     const year = Number(dmy[3]) < 100 ? 2000 + Number(dmy[3]) : Number(dmy[3])
-    return new Date(year, Number(dmy[2]) - 1, Number(dmy[1]))
+    return validDate(year, Number(dmy[2]), Number(dmy[1]))
   }
 
-  const textMonth = norm.match(/(\d{1,2})(?:st|nd|rd|th)?[\s,-]+([A-Za-z]+)[\s,.-]+(\d{4})/)
+  const textMonth = norm.match(/(?<!\d)(\d{1,2})(?:st|nd|rd|th)?[\s,-]+([^\s,.-]+)[\s,.-]+(\d{4})(?!\d)/i)
   if (textMonth && MONTHS[textMonth[2].toLowerCase()]) {
-    return new Date(Number(textMonth[3]), MONTHS[textMonth[2].toLowerCase()] - 1, Number(textMonth[1]))
+    return validDate(Number(textMonth[3]), MONTHS[textMonth[2].toLowerCase()], Number(textMonth[1]))
+  }
+
+  const monthFirst = norm.match(/([^\s,.-]+)\s+(\d{1,2})(?:st|nd|rd|th)?[\s,]+(\d{4})(?!\d)/i)
+  if (monthFirst && MONTHS[monthFirst[1].toLowerCase()]) {
+    return validDate(Number(monthFirst[3]), MONTHS[monthFirst[1].toLowerCase()], Number(monthFirst[2]))
   }
 
   return null
@@ -51,9 +58,40 @@ function pad(n) {
   return String(n).padStart(2, '0')
 }
 
-export function downloadDeadlineIcs(card) {
-  const dt = parseDeadlineDate(card?.deadline?.value)
-  if (!dt) return false
+const eventIds = new WeakMap()
+
+function eventId(card) {
+  if (card.document_id) return card.document_id
+  if (!eventIds.has(card)) {
+    eventIds.set(card, globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`)
+  }
+  return eventIds.get(card)
+}
+
+const escapeText = (value) => String(value).replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/[,;]/g, '\\$&')
+
+function foldLine(line) {
+  const encoder = new TextEncoder()
+  const parts = []
+  let part = '', bytes = 0
+  for (const character of line) {
+    const size = encoder.encode(character).length
+    if (bytes + size > 75) {
+      parts.push(part)
+      part = ' '
+      bytes = 1
+    }
+    part += character
+    bytes += size
+  }
+  parts.push(part)
+  return parts.join('\r\n')
+}
+
+export function buildDeadlineIcs(card) {
+  if (card?.deadline?.status !== 'verified') return null
+  const dt = parseDeadlineDate(card.deadline.normalized_date || card.deadline.value)
+  if (!dt) return null
 
   const nextDay = new Date(dt)
   nextDay.setDate(nextDay.getDate() + 1)
@@ -63,20 +101,20 @@ export function downloadDeadlineIcs(card) {
   const now = new Date()
   const stamp = `${now.getUTCFullYear()}${pad(now.getUTCMonth() + 1)}${pad(now.getUTCDate())}T${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}${pad(now.getUTCSeconds())}Z`
 
-  const summary = (card.title || 'Circular Deadline').replace(/[\r\n,;]/g, ' ')
+  const summary = card.title || 'Circular Deadline'
   const desc = `Issuing body: ${card.issuing_body || 'Official Notice'}. Check the original circular before acting.`
 
-  const ics = [
+  return [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
     'PRODID:-//Circular Simplifier//EN',
     'BEGIN:VEVENT',
-    `UID:circular-deadline-${dtStart}@circular-simplifier`,
+    `UID:circular-${eventId(card)}@circular-simplifier`,
     `DTSTAMP:${stamp}`,
     `DTSTART;VALUE=DATE:${dtStart}`,
     `DTEND;VALUE=DATE:${dtEnd}`,
-    `SUMMARY:${summary}`,
-    `DESCRIPTION:${desc}`,
+    `SUMMARY:${escapeText(summary)}`,
+    `DESCRIPTION:${escapeText(desc)}`,
     'BEGIN:VALARM',
     'ACTION:DISPLAY',
     'DESCRIPTION:Circular deadline tomorrow',
@@ -84,16 +122,20 @@ export function downloadDeadlineIcs(card) {
     'END:VALARM',
     'END:VEVENT',
     'END:VCALENDAR',
-  ].join('\r\n')
+  ].map(foldLine).join('\r\n') + '\r\n'
+}
 
+export function downloadDeadlineIcs(card) {
+  const ics = buildDeadlineIcs(card)
+  if (!ics) return false
   const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' })
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
-  link.download = `circular-deadline-${dtStart}.ics`
+  link.download = 'circular-deadline.ics'
   document.body.appendChild(link)
   link.click()
   link.remove()
-  URL.revokeObjectURL(url)
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
   return true
 }

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { LABELS, LANGUAGES } from '../i18n/labels.js'
-import { computeDaysLeft, downloadDeadlineIcs } from '../utils/ics.js'
+import { computeDaysLeft, downloadDeadlineIcs, parseDeadlineDate } from '../utils/ics.js'
 import AudioPlayer from './AudioPlayer.jsx'
 
 function CitationButton({ sourceIds = [], onOpenReceipt, title = 'Tap to see original sentence' }) {
@@ -31,9 +31,10 @@ export default function CircularCard({
   const t = LABELS[lang] || LABELS.en
 
   const verifiedDeadline = card?.deadline?.status === 'verified' ? card.deadline.value : ''
-  const daysLeft = verifiedDeadline ? computeDaysLeft(verifiedDeadline) : null
+  const calendarDate = card?.deadline?.normalized_date || verifiedDeadline
+  const daysLeft = verifiedDeadline ? computeDaysLeft(calendarDate) : null
   const docs = card?.documents || []
-  const hasUnverifiedCriticalFact = Boolean(card?.deadline?.value && !verifiedDeadline) ||
+  const hasUnverifiedCriticalFact = card?.deadline?.status === 'check' ||
     (card?.money || []).some((item) => item.status !== 'verified')
   const doneCount = docs.filter((_, idx) => Boolean(checkedDocs[idx])).length
 
@@ -195,10 +196,10 @@ export default function CircularCard({
         {hasUnverifiedCriticalFact && (
           <p className="status-pill status-warn" style={{ marginBottom: 10 }}>{t.audioBlocked}</p>
         )}
-        <AudioPlayer script={card.audio_script} language={lang} />
+        {!hasUnverifiedCriticalFact && <AudioPlayer script={card.audio_script} language={lang} />}
 
         <div className="row-actions" style={{ marginTop: 12 }}>
-          {verifiedDeadline && (
+          {verifiedDeadline && parseDeadlineDate(calendarDate) && (
             <button
               type="button"
               className="btn btn-sm"

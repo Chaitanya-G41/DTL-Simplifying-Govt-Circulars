@@ -32,7 +32,7 @@ CIRCULAR_REF_CONTEXT_RE = re.compile(
 )
 
 CURRENCY_PREFIX_RE = re.compile(
-    r"(?:₹|rs\.?|inr|ರೂ\.?|रु\.?|ரூ\.?|రూ\.?)\s*$",
+    r"(?:₹|(?<!\w)(?:rs\.?|inr|ರೂ\.?|रु\.?|ரூ\.?|రూ\.?))\s*$",
     re.IGNORECASE,
 )
 

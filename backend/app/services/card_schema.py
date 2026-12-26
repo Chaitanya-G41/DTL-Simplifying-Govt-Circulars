@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field, field_validator
 
 class DeadlineField(BaseModel):
     value: str = ""
+    normalized_date: str = ""
     source_ids: list[str] = Field(default_factory=list)
     status: Literal["verified", "check"] = "verified"
 
