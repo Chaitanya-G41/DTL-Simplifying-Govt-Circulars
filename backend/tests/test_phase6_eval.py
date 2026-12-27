@@ -43,11 +43,11 @@ def test_score_card_against_gold_detects_correct_and_false_confident_errors() ->
     assert res_bad["false_confident_amount_error"] is True
 
 
-def test_evaluate_script_exits_cleanly_when_no_circulars_exist() -> None:
+def test_evaluate_script_exits_cleanly_when_no_circulars_exist(tmp_path) -> None:
     root = Path(__file__).resolve().parents[2]
     script = root / "backend" / "scripts" / "evaluate_gold_cards.py"
     proc = subprocess.run(
-        [sys.executable, str(script), "--phase2-only"],
+        [sys.executable, str(script), "--phase2-only", "--circulars-dir", str(tmp_path)],
         cwd=str(root),
         capture_output=True,
         text=True,
