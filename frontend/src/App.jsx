@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import CircularCard from './components/CircularCard.jsx'
 import EligibilityCheck from './components/EligibilityCheck.jsx'
 import ReceiptView from './components/ReceiptView.jsx'
@@ -56,6 +56,20 @@ export default function App() {
   const [switchingLang, setSwitchingLang] = useState(false)
   const [cacheMessage, setCacheMessage] = useState('')
   const [installPrompt, setInstallPrompt] = useState(null)
+  const activeRequest = useRef(null)
+  const nextDocumentId = useRef(0)
+
+  const cancelSimplify = () => {
+    activeRequest.current?.abort()
+    activeRequest.current = null
+    setSwitchingLang(false)
+    setProcStep(0)
+  }
+  const navigate = (nextScreen) => {
+    cancelSimplify()
+    setScreen(nextScreen)
+  }
+  useEffect(() => () => activeRequest.current?.abort(), [])
 
   const t = LABELS[language] || LABELS.en
 
@@ -86,12 +100,17 @@ export default function App() {
   }, [fetchStatus])
 
   const runSimplify = async (targetLang = language) => {
-    if (!file) {
+    const wasCard = screen === 'card'
+    const sourceFile = wasCard ? simplifyData?.sourceFile : file
+    if (!sourceFile) {
       setSimplifyError('Choose a PDF or photo first.')
       return
     }
     setSimplifyError('')
-    const wasCard = screen === 'card'
+    activeRequest.current?.abort()
+    const controller = new AbortController()
+    activeRequest.current = controller
+    const documentId = wasCard ? simplifyData.documentId : ++nextDocumentId.current
     if (wasCard) {
       setSwitchingLang(true)
     } else {
@@ -99,18 +118,19 @@ export default function App() {
       setProcStep(1)
     }
 
-    const stepTimer1 = setTimeout(() => setProcStep(2), 350)
-    const stepTimer2 = setTimeout(() => setProcStep(3), 750)
+    const stepTimer1 = setTimeout(() => { if (activeRequest.current === controller) setProcStep(2) }, 350)
+    const stepTimer2 = setTimeout(() => { if (activeRequest.current === controller) setProcStep(3) }, 750)
 
     try {
       const formData = new FormData()
-      formData.append('file', file)
+      formData.append('file', sourceFile)
       formData.append('language', targetLang)
       formData.append('use_demo_cache', String(useDemoCache))
 
       const resp = await fetch(`${API_BASE}/api/simplify`, {
         method: 'POST',
         body: formData,
+        signal: controller.signal,
       })
       const rawText = await resp.text()
       let data = null
@@ -122,18 +142,23 @@ export default function App() {
       if (!resp.ok) {
         throw new Error(data.detail || `HTTP ${resp.status}`)
       }
-      setSimplifyData(data)
+      if (activeRequest.current !== controller) return
+      setSimplifyData({ ...data, card: { ...data.card, document_id: data.document_id }, sourceFile, documentId })
       setLanguage(targetLang)
       setHighlightedId(data.card?.deadline?.source_ids?.[0] || data.sentences?.[0]?.id || 'S1')
       setScreen('card')
     } catch (err) {
+      if (activeRequest.current !== controller || err.name === 'AbortError') return
       setSimplifyError(err instanceof Error ? err.message : 'Simplification failed.')
       if (!wasCard) setScreen('home')
     } finally {
       clearTimeout(stepTimer1)
       clearTimeout(stepTimer2)
-      setSwitchingLang(false)
-      setProcStep(0)
+      if (activeRequest.current === controller) {
+        activeRequest.current = null
+        setSwitchingLang(false)
+        setProcStep(0)
+      }
     }
   }
 
@@ -143,7 +168,8 @@ export default function App() {
   }
 
   const handleLoadSample = () => {
-    setSimplifyData(SAMPLE_PREVIEW_DATA)
+    cancelSimplify()
+    setSimplifyData({ ...SAMPLE_PREVIEW_DATA, documentId: ++nextDocumentId.current })
     setHighlightedId('S3')
     setSimplifyError('')
     setScreen('card')
@@ -171,7 +197,7 @@ export default function App() {
     <div className="app-layout">
       <header className="topbar">
         <div className="topbar-inner">
-          <div className="brand-row" onClick={() => setScreen('home')}>
+          <div className="brand-row" onClick={() => navigate('home')}>
             <BrandLogo />
             <div>
               <h1 className="brand-title">{t.appTitle}</h1>
@@ -185,28 +211,28 @@ export default function App() {
             <button
               type="button"
               className={`nav-pill ${screen === 'home' || screen === 'processing' ? 'active' : ''}`}
-              onClick={() => setScreen('home')}
+              onClick={() => navigate('home')}
             >
               {t.nav.upload}
             </button>
             <button
               type="button"
               className={`nav-pill ${screen === 'card' ? 'active' : ''}`}
-              onClick={() => setScreen('card')}
+              onClick={() => navigate('card')}
             >
               {t.nav.card}
             </button>
             <button
               type="button"
               className={`nav-pill ${screen === 'receipts' ? 'active' : ''}`}
-              onClick={() => setScreen('receipts')}
+              onClick={() => navigate('receipts')}
             >
               {t.nav.receipts}
             </button>
             <button
               type="button"
               className={`nav-pill ${screen === 'settings' ? 'active' : ''}`}
-              onClick={() => setScreen('settings')}
+              onClick={() => navigate('settings')}
             >
               {t.nav.settings}
             </button>
@@ -260,6 +286,7 @@ export default function App() {
                   setDragOver(false)
                   const dropped = e.dataTransfer?.files?.[0]
                   if (dropped) {
+                    cancelSimplify()
                     setFile(dropped)
                     setSimplifyError('')
                   }
@@ -286,6 +313,7 @@ export default function App() {
                   type="file"
                   accept=".pdf,.png,.jpg,.jpeg,.webp"
                   onChange={(e) => {
+                    cancelSimplify()
                     setFile(e.target.files?.[0] || null)
                     setSimplifyError('')
                   }}
@@ -339,6 +367,7 @@ export default function App() {
                     type="button"
                     className="btn"
                     onClick={() => {
+                      cancelSimplify()
                       setFile(null)
                       setSimplifyError('')
                     }}
@@ -447,6 +476,7 @@ export default function App() {
           ) : (
             <div className="grid-card-split">
               <div>
+                {simplifyError && <div role="alert" className="notice-banner">{simplifyError}</div>}
                 {simplifyData.isSamplePreview && (
                   <div className="notice-banner">
                     <strong>Sample Preview:</strong> Showing a sample DoPT circular card so you can
@@ -457,6 +487,7 @@ export default function App() {
                   <div className="notice-banner">{simplifyData.ocr_warnings.join(' · ')}</div>
                 )}
                 <CircularCard
+                  key={simplifyData.documentId}
                   card={simplifyData.card}
                   reviewStatus={simplifyData.review_status}
                   fromCache={simplifyData.from_cache}
@@ -479,6 +510,7 @@ export default function App() {
 
               <aside className="sticky-col">
                 <EligibilityCheck
+                  key={simplifyData.documentId}
                   appliesTo={simplifyData.card.applies_to}
                   language={simplifyData.card.language || language}
                 />

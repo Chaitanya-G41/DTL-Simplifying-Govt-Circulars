@@ -2,6 +2,49 @@
 
 > Keep this file updated at the end of every phase.
 
+## Review fixes — 2026-12-26 (supersedes historical test status below)
+
+- Fixed currency-token boundaries in masking and extraction; ordinary words such
+  as "numbers" no longer exempt personal IDs or become currency prefixes.
+- Verification checks displayed money independently of its description, rejects
+  historical dates in lists, preserves model uncertainty, and validates actual
+  calendar dates. The backend supplies a verified `normalized_date` for export.
+- A failed critical check withholds generated narrative/audio while preserving
+  citations and independently verified values. The frontend explains this
+  fallback. Non-English wording remains unreviewed.
+- Multipart uploads are streamed into bounded memory buffers with explicit size,
+  header, field and part limits. OCR uses PNG stdin/TSV stdout instead of temporary
+  files. Blocking processing runs in a worker thread. Invalid documents and
+  unavailable OCR return safe client/service errors.
+- Non-object model JSON now retries cleanly. The demo-cache key is versioned so
+  pre-fix cached cards cannot bypass the new checks.
+- Cards retain their source upload for language changes; cancelled/stale requests
+  cannot replace a newer card. Audio generation is cancellable and releases blob
+  URLs. Calendar export supports regional month aliases, rejects invalid dates,
+  escapes/folds ICS text, and uses document-specific event IDs.
+- Production builds generate a versioned offline asset manifest. The worker
+  caches only the shell and preserves unrelated applications' caches.
+- Tests no longer assume the real circular directory is empty, use live provider
+  keys, or delete the user's demo cache.
+
+Validation on this checkout:
+
+- Backend: **56 passed, 1 skipped** (`pytest backend/tests -q -p no:cacheprovider`).
+  The skipped test requires Tesseract with `eng`; this machine has no Tesseract
+  executable/packs. Pipe-based OCR invocation is covered with a mocked subprocess.
+- Frontend: **7 passed**, including actual React component tests and production
+  service-worker checks; production build passed (`npm test`).
+- All seven bundled PDFs were submitted to the extraction endpoint. Two completed
+  with 55 and 303 sentences; five required OCR and returned a clean 503 explaining
+  the missing language packs. This was a functional smoke check, not an accuracy
+  evaluation against hand-authored gold cards.
+- No live LLM, gTTS network calls, physical-device voice tests, or native-speaker
+  review were performed. Real Tesseract stdin/stdout integration remains to be
+  checked on a machine with the OCR engine and language packs installed.
+- A local Python 3.12 test runtime and dependencies were placed in ignored
+  `backend/.venv`; frontend dependencies/build output are also ignored. No commit
+  or deployment was made.
+
 ## 1. What This Project Is
 **Circular Simplifier** is a Design Thinking course project (zero paid API budget). It turns official or government circulars (digital PDFs or photos of printed copies) into a standardized, nutrition-label-style **Circular Card** with source **Receipts** (tap a card line to highlight the original sentence) and a **1–3 minute audio read-aloud** in **English, Kannada, Hindi, Tamil, and Telugu**.
 

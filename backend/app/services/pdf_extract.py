@@ -11,6 +11,7 @@ import numpy as np
 import pymupdf
 
 from .ocr import OCRResult, run_local_ocr_on_bgr
+from .errors import InvalidDocumentError, OCRUnavailableError
 
 MIN_TEXT_LAYER_CHARS = 15
 
@@ -105,6 +106,18 @@ def extract_pdf_blocks(
     pdf_bytes: bytes,
     requested_ocr_langs: list[str] | None = None,
 ) -> PDFExtractionResult:
+    try:
+        return _extract_pdf_blocks(pdf_bytes, requested_ocr_langs)
+    except OCRUnavailableError:
+        raise
+    except (pymupdf.FileDataError, ValueError, RuntimeError) as exc:
+        raise InvalidDocumentError("Could not read this PDF. Upload an intact, unlocked PDF.") from exc
+
+
+def _extract_pdf_blocks(
+    pdf_bytes: bytes,
+    requested_ocr_langs: list[str] | None = None,
+) -> PDFExtractionResult:
     """Extract text blocks per page with PyMuPDF; OCR missing or garbled pages."""
     blocks: list[ExtractedBlock] = []
     page_sources: dict[int, str] = {}
@@ -113,6 +126,8 @@ def extract_pdf_blocks(
     missing_ocr_langs: set[str] = set()
 
     with pymupdf.open(stream=pdf_bytes, filetype="pdf") as doc:
+        if doc.needs_pass:
+            raise InvalidDocumentError("Password-protected PDFs cannot be processed.")
         for page_index, page in enumerate(doc, start=1):
             raw_text = (page.get_text("text") or "").strip()
             non_space_chars = sum(1 for ch in raw_text if not ch.isspace())

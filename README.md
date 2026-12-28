@@ -63,6 +63,11 @@ Run backend tests (from repository root or `backend/`):
 python -m pytest backend/tests -v
 ```
 
+Tests isolate provider keys and demo-cache deletion. The real OCR integration test
+is explicitly skipped when Tesseract's English pack is unavailable. OCR uses the
+local Tesseract executable through stdin/stdout; set `TESSERACT_CMD` in `.env` if
+it is outside PATH and the standard Windows installation directories.
+
 Run Phase 6 gold-card evaluation (after adding 6 public circulars & gold cards):
 ```bash
 python backend/scripts/evaluate_gold_cards.py --phase2-only
@@ -88,6 +93,23 @@ To build the production frontend bundle:
 ```bash
 npm run build
 ```
+
+Run frontend regression checks (includes a production build):
+```bash
+npm test
+```
+
+The production service worker caches the built application shell, including hashed
+JavaScript/CSS. It never caches API responses or uploads. Offline mode can open the
+shell; processing documents still requires the backend and live AI calls require
+network access. Service-worker registration is disabled during development.
+
+If a critical date or amount cannot be verified, generated narrative and audio
+are withheld to prevent reworded versions of rejected facts from leaking through.
+Source receipts and independently verified fields remain available. This is a
+conservative fallback, not a guarantee that every model-generated claim is correct.
+Older demo-cache entries are ignored after this verification change; regenerate
+public demo cards before presenting.
 
 ---
 

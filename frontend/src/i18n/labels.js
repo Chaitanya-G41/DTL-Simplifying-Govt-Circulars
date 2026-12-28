@@ -48,7 +48,7 @@ export const LABELS = {
     languageLabel: 'Language',
     updating: 'updating...',
     verificationNotes: 'Verification notes',
-    audioBlocked: 'Some dates or amounts could not be verified and are omitted—confirm them with the issuing office.',
+    audioBlocked: 'Some dates or amounts need verification. Generated instructions and audio are withheld; check the source receipts with the issuing office.',
     disclaimer: 'A simplified aid, not the official text. Check the original before acting.',
     unreviewedNote: 'Unreviewed translation/glossary — ask a native speaker to verify.',
     trainingNotice:
@@ -123,7 +123,7 @@ export const LABELS = {
     languageLabel: 'ಭಾಷೆ',
     updating: 'ನವೀಕರಿಸಲಾಗುತ್ತಿದೆ...',
     verificationNotes: 'ಪರಿಶೀಲನೆ ಟಿಪ್ಪಣಿ',
-    audioBlocked: 'ಕೆಲವು ದಿನಾಂಕಗಳು ಅಥವಾ ಮೊತ್ತಗಳನ್ನು ದೃಢೀಕರಿಸಲು ಸಾಧ್ಯವಾಗದ ಕಾರಣ ಕೈಬಿಡಲಾಗಿದೆ — ಕಚೇರಿಯಲ್ಲಿ ಪರಿಶೀಲಿಸಿ.',
+    audioBlocked: 'ಕೆಲವು ದಿನಾಂಕಗಳು ಅಥವಾ ಮೊತ್ತಗಳು ದೃಢಪಟ್ಟಿಲ್ಲ. ರಚಿಸಿದ ಸೂಚನೆಗಳು ಮತ್ತು ಧ್ವನಿಯನ್ನು ತಡೆಹಿಡಿಯಲಾಗಿದೆ; ಮೂಲ ವಾಕ್ಯಗಳನ್ನು ಕಚೇರಿಯಲ್ಲಿ ಪರಿಶೀಲಿಸಿ.',
     disclaimer: 'ಇದು ಸರಳೀಕೃತ ಸಹಾಯ ಮಾತ್ರ, ಅಧಿಕೃತ ಪಠ್ಯವಲ್ಲ. ಕ್ರಮ ಕೈಗೊಳ್ಳುವ ಮೊದಲು ಮೂಲವನ್ನು ಪರಿಶೀಲಿಸಿ.',
     unreviewedNote: 'ಪರಿಶೀಲಿಸದ ಅನುವಾದ (unreviewed) — ಸ್ಥಳೀಯ ಭಾಷಿಕರಿಂದ ದೃಢಪಡಿಸಿಕೊಳ್ಳಿ.',
     trainingNotice:
@@ -198,7 +198,7 @@ export const LABELS = {
     languageLabel: 'भाषा',
     updating: 'अपडेट हो रहा है...',
     verificationNotes: 'सत्यापन टिप्पणी',
-    audioBlocked: 'कुछ तिथियों या राशियों की पुष्टि नहीं हो सकी है और उन्हें हटा दिया गया है — कार्यालय से पुष्टि करें।',
+    audioBlocked: 'कुछ तिथियों या राशियों की पुष्टि नहीं हुई है। तैयार किए गए निर्देश और ऑडियो रोक दिए गए हैं; मूल संदर्भ कार्यालय से जाँचें।',
     disclaimer: 'यह केवल एक सरल सहायता है, आधिकारिक पाठ नहीं। कदम उठाने से पहले मूल परिपत्र देखें।',
     unreviewedNote: 'असमीक्षित अनुवाद (unreviewed) — कृपया मूल भाषा के जानकार से जांच कराएं।',
     trainingNotice:
@@ -273,7 +273,7 @@ export const LABELS = {
     languageLabel: 'மொழி',
     updating: 'புதுப்பிக்கப்படுகிறது...',
     verificationNotes: 'சரிபார்ப்பு குறிப்புகள்',
-    audioBlocked: 'சில தேதிகள் அல்லது தொகைகளை உறுதிப்படுத்த முடியாததால் தவிர்க்கப்பட்டுள்ளன — அலுவலகத்தில் சரிபார்க்கவும்.',
+    audioBlocked: 'சில தேதிகள் அல்லது தொகைகள் உறுதிப்படுத்தப்படவில்லை. உருவாக்கப்பட்ட வழிமுறைகளும் ஒலியும் நிறுத்தப்பட்டுள்ளன; மூல வாக்கியங்களை அலுவலகத்தில் சரிபார்க்கவும்.',
     disclaimer: 'இது எளிமைப்படுத்தப்பட்ட உதவி மட்டுமே, அதிகாரப்பூர்வ உரை அல்ல. செயல்படுவதற்கு முன் மூலத்தைச் சரிபார்க்கவும்.',
     unreviewedNote: 'மதிப்பாய்வு செய்யப்படாத மொழிபெயர்ப்பு (unreviewed) — தாய்மொழி அறிந்தவரிடம் சரிபார்க்கவும்.',
     trainingNotice:
@@ -348,7 +348,7 @@ export const LABELS = {
     languageLabel: 'భాష',
     updating: 'నవీకరించబడుతోంది...',
     verificationNotes: 'నిర్ధారణ గమనికలు',
-    audioBlocked: 'కొన్ని తేదీలు లేదా మొత్తాలను నిర్ధారించలేకపోయినందున తొలగించబడ్డాయి — కార్యాలయంలో సరిచూడండి.',
+    audioBlocked: 'కొన్ని తేదీలు లేదా మొత్తాలు నిర్ధారించబడలేదు. రూపొందించిన సూచనలు, ఆడియో నిలిపివేయబడ్డాయి; మూల వాక్యాలను కార్యాలయంలో తనిఖీ చేయండి.',
     disclaimer: 'ఇది సరళీకరించిన సహాయం మాత్రమే, అధికారిక పాఠ్యం కాదు. చర్య తీసుకునే ముందు అసలు పత్రాన్ని చూడండి.',
     unreviewedNote: 'సమీక్షించబడని అనువాదం (unreviewed) — స్థానిక భాష తెలిసిన వారితో సరిచూడండి.',
     trainingNotice:

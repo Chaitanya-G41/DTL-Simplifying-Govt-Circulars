@@ -9,10 +9,11 @@ import json
 from pathlib import Path
 
 CACHE_DIR = Path(__file__).resolve().parents[2] / "cache"
+CACHE_VERSION = "verified-card-v2"
 
 
 def make_cache_key(masked_text: str, language: str) -> str:
-    payload = f"{language}\n{masked_text}".encode("utf-8")
+    payload = f"{CACHE_VERSION}\n{language}\n{masked_text}".encode("utf-8")
     return hashlib.sha256(payload).hexdigest()
 
 

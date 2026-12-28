@@ -4,29 +4,45 @@ Images are processed strictly in memory. Never sent to any online model or logge
 """
 
 from dataclasses import dataclass
+import csv
+import io
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import cv2
 import numpy as np
-import pytesseract
+from .errors import InvalidDocumentError, OCRUnavailableError
 
 
-def _configure_tesseract_cmd() -> None:
-    """Point pytesseract at Tesseract on Windows if it is not on PATH."""
+def _find_tesseract_cmd() -> str:
+    """Find the local executable; no shell or temporary OCR files are used."""
+    if os.getenv("TESSERACT_CMD"):
+        return os.environ["TESSERACT_CMD"]
     if shutil.which("tesseract"):
-        return
+        return shutil.which("tesseract")
     for candidate in (
         Path(r"C:\Program Files\Tesseract-OCR\tesseract.exe"),
         Path(r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe"),
         Path(os.path.expandvars(r"%LOCALAPPDATA%\Programs\Tesseract-OCR\tesseract.exe")),
     ):
         if candidate.is_file():
-            pytesseract.pytesseract.tesseract_cmd = str(candidate)
-            return
+            return str(candidate)
+    return "tesseract"
 
 
-_configure_tesseract_cmd()
+TESSERACT_CMD = _find_tesseract_cmd()
+
+
+def _run_tesseract(args: list[str], image: bytes | None = None):
+    try:
+        return subprocess.run(
+            [TESSERACT_CMD, *args], input=image, capture_output=True, timeout=60,
+            creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise OCRUnavailableError("Local OCR is unavailable or timed out.") from exc
 
 TARGET_OCR_LANGS = ("eng", "kan", "hin", "tam", "tel")
 LOW_CONFIDENCE_THRESHOLD = 55.0
@@ -52,8 +68,9 @@ class OCRResult:
 def get_tesseract_language_status() -> dict[str, list[str]]:
     """Return installed languages and missing target Indic/English packs."""
     try:
-        installed = sorted(pytesseract.get_languages(config=""))
-    except Exception:
+        result = _run_tesseract(["--list-langs"])
+        installed = sorted(result.stdout.decode("utf-8", errors="replace").splitlines()[1:]) if result.returncode == 0 else []
+    except OCRUnavailableError:
         installed = []
     missing = [lang for lang in TARGET_OCR_LANGS if lang not in installed]
     available_targets = [lang for lang in TARGET_OCR_LANGS if lang in installed]
@@ -113,7 +130,7 @@ def run_local_ocr_on_bgr(
     image_bgr: np.ndarray,
     requested_langs: list[str] | None = None,
 ) -> OCRResult:
-    """Run OpenCV preprocessing + Tesseract image_to_data on an in-memory image."""
+    """Send PNG bytes to Tesseract stdin and read TSV from stdout, without files."""
     lang_status = get_tesseract_language_status()
     available = lang_status["available_targets"]
 
@@ -125,18 +142,23 @@ def run_local_ocr_on_bgr(
     if not chosen:
         chosen = ["eng"] if "eng" in lang_status["installed"] else lang_status["installed"][:1]
     if not chosen:
-        raise RuntimeError("No Tesseract language packs are installed.")
+        raise OCRUnavailableError("No Tesseract language packs are installed.")
 
     processed = preprocess_image_for_ocr(image_bgr)
     img_h, img_w = processed.shape[:2]
 
     lang_arg = "+".join(chosen)
-    data = pytesseract.image_to_data(
-        processed,
-        lang=lang_arg,
-        config="--psm 6",
-        output_type=pytesseract.Output.DICT,
-    )
+    encoded, png = cv2.imencode(".png", processed)
+    if not encoded:
+        raise InvalidDocumentError("Could not prepare this image for OCR.")
+    result = _run_tesseract(["stdin", "stdout", "-l", lang_arg, "--psm", "6", "tsv"], png.tobytes())
+    if result.returncode != 0:
+        raise OCRUnavailableError("Local OCR could not process this document.")
+    rows = list(csv.DictReader(io.StringIO(result.stdout.decode("utf-8", errors="replace")), delimiter="\t", quoting=csv.QUOTE_NONE))
+    columns = ("text", "conf", "block_num", "par_num", "left", "top", "width", "height")
+    if any(any(row.get(key) is None for key in columns) for row in rows):
+        raise OCRUnavailableError("Local OCR returned invalid output.")
+    data = {key: [row[key] for row in rows] for key in columns}
 
     grouped: dict[tuple[int, int, int], dict] = {}
     confidences: list[float] = []
@@ -224,7 +246,10 @@ def run_local_ocr_on_bytes(
 ) -> OCRResult:
     """Decode uploaded image bytes in memory and run local OCR."""
     arr = np.frombuffer(image_bytes, dtype=np.uint8)
-    image_bgr = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+    try:
+        image_bgr = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+    except cv2.error as exc:
+        raise InvalidDocumentError("Could not decode this image. Upload an intact PNG, JPEG or WEBP.") from exc
     if image_bgr is None:
-        raise ValueError("Could not decode image bytes.")
+        raise InvalidDocumentError("Could not decode this image. Upload an intact PNG, JPEG or WEBP.")
     return run_local_ocr_on_bgr(image_bgr, requested_langs=requested_langs)
