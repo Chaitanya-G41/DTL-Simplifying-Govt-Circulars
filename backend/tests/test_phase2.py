@@ -15,6 +15,7 @@ from app.services.masking import mask_sensitive_text
 from app.services.pdf_extract import ExtractedBlock, extract_pdf_blocks, is_text_layer_garbled
 from app.services.sentences import build_sentences
 from app.services.upload import read_and_validate_upload
+from app.services.ocr import get_tesseract_language_status, OCRResult
 
 client = TestClient(app)
 
@@ -154,6 +155,8 @@ def _make_mixed_pdf_bytes() -> bytes:
 
 
 def test_phase2_extract_endpoint_pdf_text_and_ocr_fallback() -> None:
+    if "eng" not in get_tesseract_language_status()["installed"]:
+        pytest.skip("Integration test requires local Tesseract with the eng language pack.")
     pdf_bytes = _make_mixed_pdf_bytes()
     response = client.post(
         "/api/phase2/extract",
@@ -192,7 +195,8 @@ def test_upload_rejects_oversized_file_and_reports_capabilities() -> None:
     assert caps.status_code == 200
     body = caps.json()
     assert body["max_upload_mb"] == 10
-    assert "eng" in body["installed_ocr_langs"]
+    assert isinstance(body["installed_ocr_langs"], list)
+    assert set(body["available_target_ocr_langs"]).issubset(body["installed_ocr_langs"])
 
 
 def test_masking_required_phrases_and_hyphenated_aadhaar() -> None:
@@ -256,7 +260,7 @@ def test_deadline_cues_from_neighbouring_sentences() -> None:
     assert by_id["S4"].has_deadline_cue is True   # cue in next sentence S5
 
 
-def test_garbled_indian_pdf_text_layer_detection_and_ocr_routing() -> None:
+def test_garbled_indian_pdf_text_layer_detection_and_ocr_routing(monkeypatch) -> None:
     # Clean English and clean Unicode Kannada should NOT be flagged as garbled
     assert is_text_layer_garbled("Government of Karnataka Circular dated 15/12/2026.")[0] is False
     assert is_text_layer_garbled("ಕರ್ನಾಟಕ ಸರ್ಕಾರದ ಸುತ್ತೋಲೆ ದಿನಾಂಕ 15/12/2026.")[0] is False
@@ -268,6 +272,8 @@ def test_garbled_indian_pdf_text_layer_detection_and_ocr_routing() -> None:
     assert is_text_layer_garbled("Some legacy ASCII text", font_names=["Nudi 01 e"])[0] is True
 
     # PDF with garbled text layer must route that page to OCR
+    monkeypatch.setattr("app.services.pdf_extract.run_local_ocr_on_bgr",
+                        lambda *args, **kwargs: OCRResult([], 0, ["eng"], [], None))
     doc = pymupdf.open()
     page = doc.new_page()
     page.insert_text((72, 72), "PÀ£ÁðlPÀ ¸ÀPÁðgÀzÀ DzÉÃ±À 15/12/2026", fontsize=12)

@@ -1,10 +1,7 @@
 """Phase 6 tests: gold-card evaluation scoring and empty-directory handling."""
 
-import subprocess
-import sys
-from pathlib import Path
-
 from scripts.evaluate_gold_cards import score_card_against_gold
+from scripts import evaluate_gold_cards
 
 
 def test_score_card_against_gold_detects_correct_and_false_confident_errors() -> None:
@@ -43,15 +40,7 @@ def test_score_card_against_gold_detects_correct_and_false_confident_errors() ->
     assert res_bad["false_confident_amount_error"] is True
 
 
-def test_evaluate_script_exits_cleanly_when_no_circulars_exist(tmp_path) -> None:
-    root = Path(__file__).resolve().parents[2]
-    script = root / "backend" / "scripts" / "evaluate_gold_cards.py"
-    proc = subprocess.run(
-        [sys.executable, str(script), "--phase2-only", "--circulars-dir", str(tmp_path)],
-        cwd=str(root),
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert proc.returncode == 0
-    assert "No circular files found" in proc.stdout
+def test_evaluate_script_exits_cleanly_when_no_circulars_exist(tmp_path, monkeypatch, capsys) -> None:
+    monkeypatch.setattr("sys.argv", ["evaluate_gold_cards.py", "--phase2-only", "--circulars-dir", str(tmp_path)])
+    assert evaluate_gold_cards.main() == 0
+    assert "No circular files found" in capsys.readouterr().out

@@ -1,6 +1,7 @@
 """Regex extraction of dates and monetary amounts with sentence IDs and context."""
 
 from dataclasses import dataclass
+from datetime import date
 import re
 
 from .masking import normalize_indic_digits
@@ -119,7 +120,7 @@ SCALE_WORDS = (
     r"లక్షలు|లక్ష|కోట్లు|కోటి"
 )
 
-CURRENCY_PREFIXES = r"(?:₹|Rs\.?|INR|ರೂ\.?|रु\.?|ரூ\.?|రూ\.?)"
+CURRENCY_PREFIXES = r"(?:₹|(?<!\w)(?:Rs\.?|INR|ರೂ\.?|रु\.?|ரூ\.?|రూ\.?))"
 CURRENCY_SUFFIXES = r"(?:rupees|rs\.?|inr|ರೂಪಾಯಿ|रुपये|ரூபாய்|రూపాయలు)"
 
 AMOUNT_PREFIX_RE = re.compile(
@@ -161,7 +162,10 @@ def _valid_dmy(day: int, month: int, year: int) -> str | None:
         year += 2000
     if not (1900 <= year <= 2100 and 1 <= month <= 12 and 1 <= day <= 31):
         return None
-    return f"{year:04d}-{month:02d}-{day:02d}"
+    try:
+        return date(year, month, day).isoformat()
+    except ValueError:
+        return None
 
 
 def _build_context(masked_sentences: list[dict], index: int) -> str:

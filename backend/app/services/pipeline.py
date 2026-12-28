@@ -1,6 +1,7 @@
 """Phase 2 end-to-end in-memory text extraction, masking, and regex pipeline."""
 
 from dataclasses import asdict
+import hashlib
 from typing import Callable
 
 from .cache import load_demo_cache, save_demo_cache
@@ -9,20 +10,12 @@ from .extractors import extract_amounts, extract_dates
 from .glossary import GLOSSARY_REVIEW_STATUS
 from .llm_client import generate_validated_card
 from .masking import mask_sensitive_text
-from .ocr import OCRLine, get_tesseract_language_status, run_local_ocr_on_bytes
+from .ocr import get_tesseract_language_status, run_local_ocr_on_bytes
 from .pdf_extract import ExtractedBlock, extract_pdf_blocks
 from .sentences import build_sentences
 from .two_key import apply_two_key_rule
 from .upload import ValidatedUpload
 
-
-_UNVERIFIED_AUDIO_PREFIX = {
-    "en": "Note: Some dates or monetary amounts could not be fully verified; please confirm them directly with the issuing office. ",
-    "kn": "ಗಮನಿಸಿ: ಕೆಲವು ದಿನಾಂಕಗಳು ಅಥವಾ ಹಣದ ಮೊತ್ತಗಳನ್ನು ಸಂಪೂರ್ಣವಾಗಿ ದೃಢೀಕರಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ; ದಯವಿಟ್ಟು ಕಚೇರಿಯಲ್ಲಿ ಪರಿಶೀಲಿಸಿ. ",
-    "hi": "ध्यान दें: कुछ तिथियों या राशियों की पूरी पुष्टि नहीं हो सकी है; कृपया संबंधित कार्यालय से इनकी पुष्टि करें। ",
-    "ta": "கவனிக்கவும்: சில தேதிகள் அல்லது பணத் தொகைகளை முழுமையாக உறுதிப்படுத்த முடியவில்லை; அலுவலகத்தில் சரிபார்க்கவும். ",
-    "te": "గమనిక: కొన్ని తేదీలు లేదా డబ్బు మొత్తాలను పూర్తిగా నిర్ధారించలేకపోయాము; దయచేసి కార్యాలయంలో సరిచూసుకోండి. ",
-}
 
 _VERIFY_OFFICE_PHRASE = {
     "en": "(verify with the office)",
@@ -35,34 +28,33 @@ _VERIFY_OFFICE_PHRASE = {
 
 def _hide_unverified_critical(card: CircularCard) -> CircularCard:
     safe = card.model_copy(deep=True)
-    lang = safe.language if safe.language in _UNVERIFIED_AUDIO_PREFIX else "en"
+    lang = safe.language if safe.language in _VERIFY_OFFICE_PHRASE else "en"
     verify_phrase = _VERIFY_OFFICE_PHRASE[lang]
-    unverified_tokens: list[str] = []
     flagged = False
 
     if safe.deadline.status == "check":
-        if safe.deadline.value.strip():
-            unverified_tokens.append(safe.deadline.value.strip())
         safe.deadline.value = ""
+        safe.deadline.normalized_date = ""
         flagged = True
 
     for item in safe.money:
         if item.status == "check":
-            if item.amount.strip():
-                unverified_tokens.append(item.amount.strip())
             item.amount = ""
             item.text = ""
             flagged = True
 
-    if flagged and safe.audio_script.strip():
-        script = safe.audio_script
-        for tok in unverified_tokens:
-            if len(tok) >= 2 and tok in script:
-                script = script.replace(tok, verify_phrase)
-        prefix = _UNVERIFIED_AUDIO_PREFIX[lang]
-        if not script.startswith(prefix):
-            script = prefix + script
-        safe.audio_script = script
+    if flagged:
+        # Rejected facts can be repeated in other formats, scripts, or words.
+        # Keep citations and independently verified fields; withhold narrative.
+        safe.audio_script = ""
+        safe.title = verify_phrase
+        safe.issuing_body = ""
+        for section in (safe.applies_to, safe.documents, safe.steps, safe.warnings):
+            for item in section:
+                item.text = verify_phrase
+        for item in safe.money:
+            if item.status == "verified":
+                item.text = ""
 
     return safe
 
@@ -131,6 +123,7 @@ def process_document_in_memory(
     mask_map.clear()
 
     return {
+        "document_id": hashlib.sha256(upload.content).hexdigest(),
         "file_kind": upload.kind,
         "page_sources": page_sources,
         "ocr_langs_used": ocr_langs_used,

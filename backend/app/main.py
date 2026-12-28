@@ -3,17 +3,19 @@
 import io
 import logging
 from typing import Literal
-from fastapi import FastAPI, File, Form, HTTPException, Response, UploadFile
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
+from starlette.concurrency import run_in_threadpool
 import pymupdf
 
 from .config import get_settings
 from .services.cache import clear_demo_cache
 from .services.llm_client import LLMError
+from .services.errors import InvalidDocumentError, OCRUnavailableError
 from .services.ocr import TARGET_OCR_LANGS, get_tesseract_language_status
 from .services.pipeline import process_document_in_memory, simplify_document_in_memory
-from .services.upload import MAX_UPLOAD_BYTES, read_and_validate_upload
+from .services.upload import MAX_UPLOAD_BYTES, read_document_form
 
 # Privacy rule: never log document contents, filenames, uploaded bytes, or ID numbers.
 logging.basicConfig(
@@ -69,13 +71,45 @@ def phase2_capabilities() -> dict:
     }
 
 
-@app.post("/api/phase2/extract")
-async def phase2_extract(
-    file: UploadFile = File(...),
-    ocr_langs: str = Form(default=""),
-) -> dict:
+class DocumentOptions(BaseModel):
+    language: Literal["en", "kn", "hi", "ta", "te"] = "en"
+    ocr_langs: str = ""
+    use_demo_cache: bool = False
+
+
+DOCUMENT_FORM_OPENAPI = {
+    "requestBody": {"required": True, "content": {"multipart/form-data": {"schema": {
+        "type": "object", "required": ["file"], "properties": {
+            "file": {"type": "string", "format": "binary"},
+            "language": {"type": "string", "enum": ["en", "kn", "hi", "ta", "te"], "default": "en"},
+            "ocr_langs": {"type": "string", "default": ""},
+            "use_demo_cache": {"type": "boolean", "default": False},
+        },
+    }}}},
+}
+
+
+async def _read_document(request: Request):
+    upload, fields = await read_document_form(request)
+    try:
+        return upload, DocumentOptions.model_validate(fields)
+    except ValidationError as exc:
+        raise HTTPException(422, "Invalid language or form options.") from exc
+
+
+async def _process_in_worker(function, **kwargs):
+    try:
+        return await run_in_threadpool(function, **kwargs)
+    except InvalidDocumentError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except OCRUnavailableError as exc:
+        raise HTTPException(503, str(exc)) from exc
+
+
+@app.post("/api/phase2/extract", openapi_extra=DOCUMENT_FORM_OPENAPI)
+async def phase2_extract(request: Request) -> dict:
     """Extract numbered sentences, masked text, dates, and amounts in memory."""
-    validated = await read_and_validate_upload(file)
+    validated, options = await _read_document(request)
     logger.info(
         "Phase 2 extraction started: kind=%s size_bytes=%d",
         validated.kind,
@@ -84,12 +118,13 @@ async def phase2_extract(
 
     requested_langs = [
         part.strip()
-        for part in ocr_langs.split(",")
+        for part in options.ocr_langs.split(",")
         if part.strip()
     ] or None
 
-    result = process_document_in_memory(
-        validated,
+    result = await _process_in_worker(
+        process_document_in_memory,
+        upload=validated,
         requested_ocr_langs=requested_langs,
     )
     logger.info(
@@ -102,19 +137,16 @@ async def phase2_extract(
     return result
 
 
-@app.post("/api/simplify")
-async def simplify_circular(
-    file: UploadFile = File(...),
-    language: Literal["en", "kn", "hi", "ta", "te"] = Form(default="en"),
-    ocr_langs: str = Form(default=""),
-    use_demo_cache: bool = Form(default=False),
-) -> dict:
+@app.post("/api/simplify", openapi_extra=DOCUMENT_FORM_OPENAPI)
+async def simplify_circular(request: Request) -> dict:
     """Extract, mask in memory, simplify via LLM, and verify with the Two-Key Rule."""
-    validated = await read_and_validate_upload(file)
+    validated, options = await _read_document(request)
+    language = options.language
+    use_demo_cache = options.use_demo_cache
     current = get_settings()
     requested_langs = [
         part.strip()
-        for part in ocr_langs.split(",")
+        for part in options.ocr_langs.split(",")
         if part.strip()
     ] or None
 
@@ -126,7 +158,8 @@ async def simplify_circular(
     )
 
     try:
-        result = simplify_document_in_memory(
+        result = await _process_in_worker(
+            simplify_document_in_memory,
             upload=validated,
             language=language,
             provider=current.llm_provider,
