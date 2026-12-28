@@ -41,8 +41,6 @@ def test_score_card_against_gold_detects_correct_and_false_confident_errors() ->
 
 
 def test_evaluate_script_exits_cleanly_when_no_circulars_exist(tmp_path, monkeypatch, capsys) -> None:
-    find_files = evaluate_gold_cards.find_circular_files
-    monkeypatch.setattr(evaluate_gold_cards, "find_circular_files", lambda: find_files(tmp_path))
-    monkeypatch.setattr("sys.argv", ["evaluate_gold_cards.py", "--phase2-only"])
+    monkeypatch.setattr("sys.argv", ["evaluate_gold_cards.py", "--phase2-only", "--circulars-dir", str(tmp_path)])
     assert evaluate_gold_cards.main() == 0
     assert "No circular files found" in capsys.readouterr().out

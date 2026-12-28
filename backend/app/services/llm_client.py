@@ -108,7 +108,7 @@ def call_gemini_text(prompt: str, model_name: str) -> str:
             contents=prompt,
         )
     except Exception as exc:
-        raise LLMError(f"Gemini API request failed: {exc}") from exc
+        raise LLMError("Gemini request failed. Check the configured key, model, quota, and network connection.") from exc
     text = getattr(response, "text", None) or ""
     if not text.strip():
         raise LLMError("Gemini returned an empty response.")
@@ -129,7 +129,7 @@ def call_groq_text(prompt: str, model_name: str) -> str:
             temperature=0.1,
         )
     except Exception as exc:
-        raise LLMError(f"Groq API request failed: {exc}") from exc
+        raise LLMError("Groq request failed. Check the configured key, model, quota, and network connection.") from exc
     text = (completion.choices[0].message.content or "") if completion.choices else ""
     if not text.strip():
         raise LLMError("Groq returned an empty response.")

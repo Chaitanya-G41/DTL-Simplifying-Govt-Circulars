@@ -234,7 +234,9 @@ def test_simplify_sends_only_masked_text_and_respects_demo_cache(tmp_path, monke
     assert clear_demo_cache(cache_dir=tmp_path) == 1
 
 
-def test_simplify_endpoint_without_key_and_delete_cache() -> None:
+def test_simplify_endpoint_without_key_and_delete_cache(monkeypatch) -> None:
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
     doc = pymupdf.open()
     p = doc.new_page()
     p.insert_text((72, 72), "Last date is 30.12.2026.")

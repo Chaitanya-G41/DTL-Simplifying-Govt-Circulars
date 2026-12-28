@@ -118,6 +118,7 @@ def find_circular_files(circulars_dir: Path = CIRCULARS_DIR) -> list[Path]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Evaluate test_data circulars.")
+    parser.add_argument("--circulars-dir", type=Path, default=CIRCULARS_DIR)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
         "--phase2-only",
@@ -131,7 +132,7 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    files = find_circular_files()
+    files = find_circular_files(args.circulars_dir)
     if not files:
         print("No circular files found in test_data/circulars/. Add PDFs/photos before running.")
         return 0
