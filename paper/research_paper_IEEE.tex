@@ -1,0 +1,160 @@
+\documentclass[conference,a4paper]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{url}
+\usepackage{booktabs}
+\title{Circular Simplifier: An Empathetic, Privacy-First Multilingual Framework for Official Document Comprehension}
+\author{\IEEEauthorblockN{A S Nemitha, Chaitanya G, Inika Ranganath Prasad, Amritaa Varshini S, and Dr. Sindhu D V}
+\IEEEauthorblockA{Department of Computer Science and Engineering (Data Science)\\RV College of Engineering, Bengaluru, India\\
+\{1RV25CD002, 1RV25CD013, 1RV25CD019, 1RV25CD005\}@rvce.edu.in}}
+\begin{document}
+\maketitle
+\begin{abstract}
+Official circulars communicate deadlines, eligibility requirements, fees, and administrative obligations, yet their language and layout can make practical information difficult to locate. Our reported empathy survey of 103 respondents found that 82.5\% needed help understanding official documents at least sometimes; approximately 70\% wanted regional-language support. We present Circular Simplifier, a web prototype that converts digital PDFs and photographed notices into a structured, multilingual Circular Card. The implementation combines local PDF extraction and optical character recognition, pattern-based masking of sensitive identifiers, glossary-guided language-model generation, and sentence-level source references. A deterministic two-key rule checks proposed deadlines and monetary values against candidates extracted from cited text. Unconfirmed critical values trigger an explicit verification state and conservative suppression of generated narrative and audio. The interface supports English, Kannada, Hindi, Tamil, and Telugu, document checklists, source receipts, browser speech with an online fallback, and calendar export. The merged implementation passed 57 backend tests and seven frontend tests in the recorded development run. These results demonstrate tested software behavior, not field accuracy or improved citizen comprehension. We describe a reproducible evaluation protocol and the remaining requirements for native-speaker review, real-document benchmarking, and user testing.
+\end{abstract}
+Index Terms—Design Thinking, civic technology, document simplification, multilingual accessibility, OCR, factual consistency, privacy.
+
+\section{Introduction}
+Public institutions rely on circulars to communicate information that citizens must translate into action. A reader may need to identify who is eligible, assemble documents, pay a fee, and meet a deadline. These requirements can be distributed across paragraphs, tables, annexures, and amendments. A shorter document is therefore not necessarily a more useful document: a summary can remain fluent while omitting an exception or changing the meaning of a condition.
+
+The project addresses this problem through a fixed information structure. Rather than presenting an unrestricted conversational answer, the Circular Card organizes the notice into a title and issuing body, deadline, applicability, documents, steps, money, warnings, and an action footer. Stable placement is intended to reduce repeated searching and make the interface easier to learn. Whether it actually improves task completion remains an empirical question for the planned user study.
+
+The reported survey identifies a practical motivation. Technical or legal jargon was selected by 54.4\% of respondents, and long paragraphs and difficult information discovery by 46.6\% each. Required documents were the most requested output at 73\%, followed by steps at 66\%, warnings at 64\%, and deadlines at 60\%. These figures describe this project's respondents; they should not be interpreted as representative estimates for all Indian citizens.
+
+The contribution is an integrated prototype connecting accessibility needs with inspectable evidence and conservative handling of critical facts. It does not introduce a new language model or establish a general guarantee of correctness. Its engineering contribution is the combination of hybrid extraction, identifier masking, constrained generation, deterministic cross-checks, and a source-linked presentation within a student project using a zero paid-API budget.
+
+\section{Literature Review}
+\subsection{Optical Character Recognition and Document Access}
+Smith [1] describes the architecture of Tesseract, providing a foundation for an open-source OCR pathway. For this project, local execution offers control over image handling and avoids sending photographs to a cloud vision service. The cited work does not establish accuracy on our photographs or Indic circulars. Recognition performance must be measured for the actual fonts, resolutions, scripts, and layouts used in deployment.
+
+\subsection{Simplification and Meaning Preservation}
+Xu et al. [2] study text simplification through adapted statistical machine translation and propose evaluation that considers appropriate additions, deletions, and retained content. Their work supports treating simplification as more than shortening. In a circular, an apparently complex phrase may contain a necessary qualification. Reference-based simplification metrics can inform evaluation, but cannot alone determine whether a date, fee, or obligation has been preserved.
+
+Garimella et al. [3] examine simplification in the legal domain and discuss difficulties associated with specialized vocabulary and complex sentence structure. This is relevant to administrative conditions, but legal contracts and government circulars are different document populations. Circular Simplifier therefore requires its own annotation and error taxonomy rather than importing an accuracy claim from legal-text experiments.
+
+\subsection{Government Communication and Human Evaluation}
+Beks van Raaij et al. [4] examine ChatGPT-based simplification of governmental communication using quantitative and qualitative evaluation. Their study motivates measuring understanding and the ability to identify follow-up actions alongside textual quality. Its findings cannot be transferred directly to this prototype: languages, readers, documents, prompts, and interfaces differ. Our proposed study consequently asks participants to locate a deadline and answer document-grounded questions.
+
+\subsection{Factual Consistency and Evidence Attribution}
+Maynez et al. [5] show that abstractive summarization can produce content unfaithful to its input. This makes fluent output an insufficient signal of reliability. A civic summary should be assessed against its source, including omitted conditions and changed relationships, rather than accepted because it reads naturally.
+
+Gao et al. [6] introduce ALCE, a framework for evaluating generated answers with citations. Their work distinguishes readable generation from adequate citation support. Circular Simplifier validates that cited sentence identifiers exist, but that check does not prove that a sentence entails the generated claim. Source receipts enable inspection; substantive citation correctness still requires human review or additional semantic validation.
+
+\subsection{Indic Translation and the Research Gap}
+Gala et al. [7] present IndicTrans2, addressing machine translation across India's 22 scheduled languages. It provides a relevant research baseline for language coverage and future translation comparisons. IndicTrans2 is not used in the current application, and its published performance does not validate the prototype's LLM-generated Kannada, Hindi, Tamil, or Telugu.
+
+Together, these studies motivate a layered approach: extract accessible text, simplify without discarding obligations, preserve evidence, and evaluate readers' actual understanding. Our scope is the integration of these concerns in one constrained workflow. We do not claim that earlier systems universally lack privacy, provenance, or verification. The present research question is whether this combination improves practical access while reducing unsupported critical facts under a reproducible evaluation.
+
+\section{Design Thinking Methodology}
+\subsection{Empathy Evidence and Scope}
+The project follows Empathize, Define, Ideate, Prototype, and Validate. The existing paper reports 103 survey responses. Because recruitment procedures, respondent demographics, and raw responses are not supplied with the paper, subgroup analysis and population-level conclusions are not justified. Percentages are retained as reported, with rounding differences acknowledged. Multiple-choice categories may overlap and should not be summed as mutually exclusive responses.
+
+TABLE I. Reported project empathy findings (N = 103).
+
+\begin{center}\begin{tabular}{p{0.62\columnwidth}p{0.28\columnwidth}}\toprule
+Reported need or preference & Share \\
+Help understanding documents at least sometimes & 82.5\% \\
+Technical/legal jargon is difficult & 54.4\% \\
+Long paragraphs / hard-to-find details & 46.6\% each \\
+Required documents / steps & 73\% / 66\% \\
+Warnings / deadlines & 64\% / 60\% \\
+Bullet points & 51.5\% \\
+Text with audio / audio only & 28\% / 11\% \\
+Regional-language support & Approximately 70\% \\
+\bottomrule\end{tabular}\end{center}
+\subsection{Persona and Requirements Traceability}
+Lakshmi, a fictional 52-year-old homemaker, represents the combination of household paperwork responsibilities, familiarity with WhatsApp and voice calls, and limited comfort with complex forms. The persona is a design synthesis rather than an interviewed individual. Students and parents reading academic notices form secondary use cases. The system avoids making assumptions about education, income, or eligibility from a user's identity.
+
+Each interface choice maps to a reported difficulty. Jargon motivates plain-language explanations and a glossary. Buried requirements motivate fixed sections and document checklists. Language preference motivates five selectable languages. Audio preference motivates spoken output. Concern about misunderstandings motivates source receipts and visible uncertainty. These links explain design intent but are not evidence that the choices already improve usability.
+
+\subsection{Prototype Boundaries and Interaction}
+The working prototype is a React/Vite interface with a FastAPI backend. Users choose a document and output language, start processing, inspect a card, and open citations. Processing feedback communicates that extraction and generation take time. Changing the displayed card's language should use that card's original source rather than an unrelated newly selected file; regression tests cover this distinction and stale asynchronous responses.
+
+The five-frame WhatsApp storyboard illustrates forwarding a file, choosing a language, receiving a card and voice note, opening an action, and receiving a reminder. This remains a design artifact. It does not implement a WhatsApp bot, automatic reminders, or a messaging integration. Calendar export is a separate implemented feature and depends on a verified, parseable deadline.
+
+\subsection{Accessibility and Trust as Design Constraints}
+Static field labels are drawn from language dictionaries rather than regenerated for each document. Checklist state helps readers track required items during a session. Receipts place the original extracted sentence beside the simplified claim and retain page information. Users should be able to inspect evidence before taking action, and an empty field should not be read as proof that no requirement exists.
+
+Native-speaker review remains necessary for terminology, grammar, register, and comprehensibility. The application marks unreviewed language resources accordingly. A future usability assessment should include keyboard operation, screen-reader navigation, small-screen layouts, and recognition of verification badges, alongside the planned task-timing study.
+
+\section{System Architecture And Algorithms}
+\subsection{Ingestion and Hybrid Extraction}
+The pipeline accepts supported PDF and image formats subject to upload validation and resource limits. PyMuPDF extracts text blocks and page locations from usable PDF text layers. Pages with absent or garbled text are routed to rendering and OCR. OpenCV preprocessing and Tesseract recognition run on the backend host. In a local installation this may be the user's computer; in a hosted deployment uploaded documents cross the network to the server.
+
+Legacy encodings, replacement characters, and unusual glyph distributions can make an apparently selectable PDF unreadable to a parser. Garbled-text detection is therefore a routing heuristic. OCR confidence warnings help surface extraction problems, but confidence is not a calibrated probability that a deadline is correct. Both the model and the regular expressions can agree on the same OCR mistake.
+
+\subsection{Sentence Provenance and Identifier Masking}
+Extracted content is segmented into numbered sentences with page and bounding-box metadata. Segmentation must accommodate abbreviations, decimal amounts, and dates. Tables and multi-column layouts remain difficult because visual relationships can be lost when text is linearized. The source view displays extracted evidence rather than a guarantee of perfect reconstruction of the original page.
+
+Before generation, pattern-based masking identifies Aadhaar-like numbers, phone numbers, PAN patterns, and account-like digit sequences. Indic digits are normalized for matching, while context guards protect dates, amounts, and circular references. Matched spans become placeholders and the transient identifier map is not intentionally persisted. Digit normalization preserves character positions; replacement placeholders need not preserve original string length.
+
+This layer reduces exposure of recognized identifiers, but is not complete anonymization. Names, addresses, unusual identifiers, and OCR-corrupted personal data may remain. The intended demonstration inputs are public circulars. Storage claims must distinguish application behavior from server logs, temporary OCR implementation details, operating-system memory, and external provider policies.
+
+\subsection{Constrained Generation and Validation}
+Masked numbered sentences, the target language, and a 50-term multilingual glossary form the generation prompt. The provider returns a structured card validated against a schema. Invalid JSON, non-object output, or invalid source references trigger the supported validation retry. Provider failures are surfaced through sanitized messages. A valid schema ensures structural conformance; it does not establish factual truth, translation quality, or complete coverage of the notice.
+
+\subsection{Two-Key Verification}
+Let S(i) denote the sentences cited by field i, R(S(i)) the deterministic candidates extracted from those sentences, and v(i) the proposed model value. A critical field is accepted only when its normalized value matches a supported candidate and contextual checks permit the interpretation. Date checks must distinguish issue dates, commencement dates, and superseded dates from actionable deadlines. Money checks must distinguish values and their roles, including fees, benefits, and penalties.
+
+The two extraction routes are complementary, but not statistically independent: both consume the same extracted text. The rule should therefore be described as a consistency check, not a proof or a mechanism that eliminates hallucination. Numeric agreement alone also cannot prove that an amount is assigned to the correct person or category.
+
+In the current merged implementation, flagged critical fields are withheld, citations remain available, and generated narrative and audio are conservatively suppressed to prevent rejected values reappearing in other forms. This reduces utility when only one field is uncertain. More selective sentence-level suppression is future work requiring evidence that unsupported facts cannot leak through paraphrases.
+
+\section{Implementation And Evaluation}
+\subsection{Presentation, Audio, and Data Lifecycle}
+The frontend renders the eight-section card with source receipts, a checklist, language selection, and audio controls. Browser speech synthesis depends on installed voices and platform behavior. The gTTS fallback performs online speech generation; its use means the application is not entirely offline. Unsupported language requests and audio cancellation paths require explicit handling. Regression tests cover stale audio playback and release of temporary object URLs.
+
+Calendar export uses a verified date and rejects impossible dates instead of silently rolling them into another month. Exported descriptions escape reserved text, and event identifiers distinguish documents. The service worker caches application assets rather than API responses. An installed interface can consequently remain available without implying that OCR or model generation will work offline.
+
+Demo caching is opt-in and intended for public demonstration material. It stores masked outputs to reduce repeat provider calls; it does not make external service availability or quota unlimited. Cache identity and versioning matter when prompts, verification rules, or source structure change. Deletion controls should be explained in terms of what the application can remove, rather than implying deletion from third-party infrastructure.
+
+\subsection{Observed Engineering Verification}
+The recorded post-merge development run passed 57 backend tests and seven frontend tests, together with a production frontend build. These are software verification results from this repository, not an independent benchmark. The suite uses controlled fixtures and mocked services where appropriate. Passing tests shows that the assertions exercised by those cases hold in that environment; it does not establish unrestricted correctness on real notices.
+
+TABLE II. Evidence available at the recorded merge verification.
+
+\begin{center}\begin{tabular}{p{0.62\columnwidth}p{0.28\columnwidth}}\toprule
+Verification layer & Evidence and interpretation \\
+Backend regression suite & 57 tests passed; extraction, validation, and safety paths exercised. \\
+Frontend suite & 7 tests passed; calendar, source selection, stale responses, audio, and asset caching. \\
+Production build & Completed successfully; not a usability or accessibility certification. \\
+Live provider check & A successful response was observed during development; semantic accuracy was not established. \\
+Human field study & Protocol prepared; no completed results asserted. \\
+\bottomrule\end{tabular}\end{center}
+\subsection{Proposed Gold-Card Benchmark}
+The brief proposes six circulars spanning two digital PDFs, two photographs, and two mixed inputs, with variation across education, welfare, employment, and financial administration. Public PDFs present in the repository are candidate material, not proof that this balanced benchmark is complete. Each selected circular needs provenance, publication date, document version, input category, and an independently written English gold card.
+
+Annotators should mark each critical fact, its supporting sentence or region, and whether the source itself is ambiguous. A second review should resolve disagreements before model outputs are examined. Distinguish a missing requirement from an invented one, and a wrong value from a correct value assigned to the wrong role. Retain the original files so OCR errors can be separated from generation errors.
+
+Report field precision, recall, citation support, and critical false-confidence counts separately. Define the flag rate as flagged proposed critical fields divided by all proposed critical fields, and report coverage alongside it. A system that flags every field may avoid confident mistakes while providing little useful information. Report raw counts when denominators are small. The brief's target of correct critical information on at least five of six circulars is a target, not an achieved result.
+
+\section{Discussion, Limitations, And Future Work}
+\subsection{Human Evaluation and Threats to Validity}
+The planned five-person study compares deadline-finding time using original documents and simplified cards, followed by three comprehension questions. Counterbalance presentation order and use matched documents to limit learning effects. Record reading language, relevant prior familiarity, task completion, incorrect answers, and assistance requested. Report individual timings and medians rather than strong statistical claims from a small convenience sample.
+
+Translation review should separately judge semantic fidelity, preservation of conditions and negation, plainness of vocabulary, and naturalness of speech. A speaker's approval of interface labels does not automatically validate model-generated content. OCR evaluation should inspect critical tokens as well as character-level quality because a single changed digit can dominate practical risk.
+
+Threats include selection bias in the survey, a small benchmark, clean-document bias, changing model behavior, variable provider quotas, and hardware-dependent OCR latency. Public documents may also contain personal data. The deterministic checks cover selected critical facts, while eligibility, procedural order, and conditions remain vulnerable to semantic error. Citation existence is weaker evidence than citation entailment.
+
+\subsection{Research Priorities}
+Priority work is to complete annotation, obtain native-speaker review, and execute the timed study. Proposed ablations should compare plain generation, generation with receipts, and the complete verification pathway on the same inputs. Measure error reduction together with withheld information and latency. A future system could verify individual claims, improve table reconstruction, and offer a reviewed local translation model, but these are proposals rather than delivered features.
+
+\subsection{Conclusion}
+Circular Simplifier provides a working research prototype connecting empathy-driven information design with multilingual document processing and inspectable source evidence. Recorded tests support specific implementation behaviors. The larger claim that the system improves independent citizen action remains to be evaluated. Its practical value lies in making important information easier to inspect while clearly exposing uncertainty, rather than treating generated summaries as official authority.
+
+\section*{References}
+[1] R. Smith, “An overview of the Tesseract OCR engine,” ICDAR, 2007, pp. 629–633. https://research.google/pubs/an-overview-of-the-tesseract-ocr-engine/
+
+[2] W. Xu, C. Napoles, E. Pavlick, Q. Chen, and C. Callison-Burch, “Optimizing statistical machine translation for text simplification,” TACL, vol. 4, 2016, pp. 401–415. https://aclanthology.org/Q16-1029/
+
+[3] A. Garimella et al., “Text simplification for legal domain: Insights and challenges,” Natural Legal Language Processing Workshop, 2022. https://aclanthology.org/2022.nllp-1.28/
+
+[4] N. Beks van Raaij, K. Podoynitsyna, and D. Kolkman, “Clearer governmental communication: Text simplification with ChatGPT evaluated through quantitative and qualitative research,” DeTermIt, 2024. https://aclanthology.org/2024.determit-1.15/
+
+[5] J. Maynez, S. Narayan, B. Bohnet, and R. McDonald, “On faithfulness and factuality in abstractive summarization,” ACL, 2020. https://aclanthology.org/2020.acl-main.173/
+
+[6] T. Gao, H. Yen, J. Yu, and D. Chen, “Enabling large language models to generate text with citations,” EMNLP, 2023. https://aclanthology.org/2023.emnlp-main.398/
+
+[7] J. Gala et al., “IndicTrans2: Towards high-quality and accessible machine translation models for all 22 scheduled Indian languages,” Transactions on Machine Learning Research, 2023. https://mlanthology.org/tmlr/2023/gala2023tmlr-indictrans2/
+
+\end{document}
