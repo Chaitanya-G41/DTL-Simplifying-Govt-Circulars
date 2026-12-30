@@ -22,6 +22,35 @@ LANGUAGE_NAMES = {
     "te": "Telugu",
 }
 
+SCRIPT_RANGES = {
+    "kn": (0x0C80, 0x0CFF),
+    "hi": (0x0900, 0x097F),
+    "ta": (0x0B80, 0x0BFF),
+    "te": (0x0C00, 0x0C7F),
+}
+
+
+def card_language_error(card: CircularCard, target_language: str) -> str | None:
+    """Reject a card mostly written in another Indic script.
+
+    Proper names and technical terms may stay in the source script, so this
+    checks the combined user-facing prose rather than individual words.
+    """
+    parts = [card.title, card.audio_script]
+    for section in (card.applies_to, card.documents, card.steps, card.money, card.warnings):
+        parts.extend(item.text for item in section)
+    prose = " ".join(parts)
+    counts = {code: sum(start <= ord(ch) <= end for ch in prose)
+              for code, (start, end) in SCRIPT_RANGES.items()}
+    total_indic = sum(counts.values())
+    if target_language == "en":
+        latin = sum("A" <= ch <= "Z" or "a" <= ch <= "z" for ch in prose)
+        if total_indic >= 20 and total_indic > latin:
+            return "The model returned text mostly in an Indic language instead of English."
+    elif total_indic >= 20 and counts[target_language] / total_indic < 0.5:
+        return f"The model returned text mostly in another language instead of {LANGUAGE_NAMES[target_language]}."
+    return None
+
 
 class LLMError(RuntimeError):
     """Raised when the LLM call or response validation fails."""
@@ -49,7 +78,7 @@ def build_simplification_prompt(
 Translate and simplify the document into {lang_name} ({target_language}) at roughly a 6th-grade reading level.
 
 STRICT RULES:
-1. Use ONLY the numbered sentences provided below. Do not add outside facts, legal advice, or predictions.
+1. Use ONLY the numbered sentences provided below. Do not add outside facts, legal advice, or predictions. Translate all explanatory prose and audio into {lang_name}; leave only proper names, identifiers, and technical interface terms in their original form.
 2. Every item in applies_to, documents, steps, money, warnings, and deadline MUST cite valid source_ids from [S1..Sn].
 3. If a field has no support in the document, leave it as an empty list [] (or empty deadline value ""). Never invent facts.
 4. Keep dates and monetary amounts in their original numerals/format as written in the circular.
@@ -108,6 +137,11 @@ def call_gemini_text(prompt: str, model_name: str) -> str:
             contents=prompt,
         )
     except Exception as exc:
+        status = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+        if status == 429 or "RESOURCE_EXHAUSTED" in str(exc):
+            raise LLMError("Gemini rate limit or quota reached. Wait for the quota to reset or use another configured key.") from exc
+        if status in (401, 403) or "API_KEY_INVALID" in str(exc):
+            raise LLMError("Gemini API key was rejected. Check GEMINI_API_KEY in .env and restart the backend.") from exc
         raise LLMError("Gemini request failed. Check the configured key, model, quota, and network connection.") from exc
     text = getattr(response, "text", None) or ""
     if not text.strip():
@@ -129,6 +163,11 @@ def call_groq_text(prompt: str, model_name: str) -> str:
             temperature=0.1,
         )
     except Exception as exc:
+        status = getattr(exc, "status_code", None)
+        if status == 429:
+            raise LLMError("Groq rate limit or quota reached. Wait for the quota to reset or use another configured key.") from exc
+        if status in (401, 403):
+            raise LLMError("Groq API key was rejected. Check GROQ_API_KEY in .env and restart the backend.") from exc
         raise LLMError("Groq request failed. Check the configured key, model, quota, and network connection.") from exc
     text = (completion.choices[0].message.content or "") if completion.choices else ""
     if not text.strip():
@@ -170,6 +209,9 @@ def generate_validated_card(
             id_errors = validate_card_source_ids(card, valid_ids)
             if id_errors:
                 raise ValueError("; ".join(id_errors))
+            language_error = card_language_error(card, target_language)
+            if language_error:
+                raise ValueError(language_error)
             return card
         except (json.JSONDecodeError, ValidationError, ValueError) as exc:
             last_error = str(exc)

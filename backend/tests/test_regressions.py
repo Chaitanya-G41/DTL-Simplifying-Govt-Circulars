@@ -15,7 +15,7 @@ from app.main import app
 from app.services.card_schema import CircularCard
 from app.services.cache import load_demo_cache
 from app.services.extractors import MONTH_MAP, extract_dates, extract_amounts
-from app.services.llm_client import LLMError, generate_validated_card
+from app.services.llm_client import LLMError, card_language_error, generate_validated_card
 from app.services.masking import mask_sensitive_text
 from app.services.ocr import run_local_ocr_on_bgr
 from app.services.pipeline import _hide_unverified_critical
@@ -84,7 +84,7 @@ def test_model_uncertainty_is_not_overridden():
     assert verify(card, [source("Last date is 30.12.2026.")]).deadline.status == "check"
 
 
-def test_unverified_prose_is_withheld_including_reformatted_and_spelled_out_values():
+def test_unverified_prose_is_cautioned_without_erasing_context():
     card = CircularCard(
         language="en", title="Apply by thirty December", issuing_body="Office 30 December 2026",
         deadline={"value": "30.12.2026", "status": "check", "source_ids": ["S1"]},
@@ -94,13 +94,73 @@ def test_unverified_prose_is_withheld_including_reformatted_and_spelled_out_valu
         audio_script="Apply by thirty December. Pay nine hundred rupees.",
     )
     safe = _hide_unverified_critical(card)
-    assert safe.audio_script == ""
+    assert "could not be verified" in safe.audio_script
     assert safe.deadline.value == ""
     assert safe.money[0].amount == ""
     assert safe.steps[0].source_ids == ["S1"]
     dumped = safe.model_dump_json()
-    assert "December" not in dumped and "nine hundred" not in dumped
+    assert safe.steps[0].text.startswith("(verify with the office) Apply by")
+    assert safe.warnings[0].text.startswith("(verify with the office) Pay")
+    assert safe.audio_script.index("could not be verified") < safe.audio_script.index("Apply by")
     assert card.deadline.value == "30.12.2026"  # Do not mutate the input.
+
+
+def test_unrelated_sections_and_audio_survive_flagged_deadline():
+    card = CircularCard(
+        language="en", title="Scholarship notice", issuing_body="Education Department",
+        deadline={"value": "30.12.2026", "status": "check", "source_ids": ["S1"]},
+        documents=[{"text": "Bring your school certificate.", "source_ids": ["S2"]}],
+        steps=[{"text": "Submit the form online.", "source_ids": ["S3"]}],
+        audio_script="Apply by thirty December. Bring your school certificate.",
+    )
+    safe = _hide_unverified_critical(card)
+    assert safe.title == "Scholarship notice"
+    assert safe.issuing_body == "Education Department"
+    assert safe.documents[0].text == "Bring your school certificate."
+    assert safe.steps[0].text == "Submit the form online."
+    assert "school certificate" in safe.audio_script
+    assert "could not be verified" in safe.audio_script
+    assert "December" not in safe.audio_script
+
+
+@pytest.mark.parametrize("language,notice,marker", [
+    ("en", "Bring the form.", "Some dates or amounts could not be verified"),
+    ("kn", "ಅರ್ಜಿಯನ್ನು ತನ್ನಿ.", "ಕೆಲವು ದಿನಾಂಕಗಳು"),
+    ("hi", "फॉर्म लाएँ।", "कुछ तारीखों"),
+    ("ta", "படிவத்தை கொண்டு வாருங்கள்.", "சில தேதிகள்"),
+    ("te", "దరఖాస్తును తీసుకురండి.", "కొన్ని తేదీలు"),
+])
+def test_all_languages_preserve_content_and_speak_uncertainty(language, notice, marker):
+    card = CircularCard(
+        language=language,
+        deadline={"value": "30.12.2026", "status": "check", "source_ids": ["S1"]},
+        documents=[{"text": notice, "source_ids": ["S1"]}],
+        audio_script="30.12.2026",
+    )
+    safe = _hide_unverified_critical(card)
+    assert notice in safe.documents[0].text
+    assert marker in safe.audio_script
+    assert notice in safe.audio_script
+    assert "30.12.2026" not in safe.audio_script
+    assert _hide_unverified_critical(safe).documents[0].text == safe.documents[0].text
+
+
+def test_wrong_script_is_detected_before_a_translated_card_is_shown():
+    kannada = "ಕರ್ನಾಟಕ ಸರ್ಕಾರದ ಅರ್ಜಿಯನ್ನು ಸಲ್ಲಿಸಲು ಬೇಕಾದ ದಾಖಲೆಗಳನ್ನು ಇಲ್ಲಿ ವಿವರಿಸಲಾಗಿದೆ."
+    card = CircularCard(language="hi", documents=[{"text": kannada, "source_ids": ["S1"]}], audio_script=kannada)
+    assert card_language_error(card, "hi")
+    assert card_language_error(card, "kn") is None
+
+
+def test_model_retries_kannada_output_requested_as_hindi():
+    calls = []
+    kannada = "ಕರ್ನಾಟಕ ಸರ್ಕಾರದ ಅರ್ಜಿಯನ್ನು ಸಲ್ಲಿಸಲು ಬೇಕಾದ ದಾಖಲೆಗಳನ್ನು ಇಲ್ಲಿ ವಿವರಿಸಲಾಗಿದೆ."
+    def caller(prompt, model):
+        calls.append(prompt)
+        return json.dumps({"language": "hi", "title": kannada, "documents": [{"text": kannada, "source_ids": ["S1"]}], "audio_script": kannada})
+    with pytest.raises(LLMError, match="another language"):
+        generate_validated_card([source("Notice")], "hi", "gemini", "fake", caller=caller)
+    assert len(calls) == 2
 
 
 @pytest.mark.parametrize("value", ["31/02/2026", "29/02/2025", "31 April 2026", "2026-04-31"])

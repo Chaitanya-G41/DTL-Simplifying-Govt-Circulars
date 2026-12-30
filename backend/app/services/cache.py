@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 
 CACHE_DIR = Path(__file__).resolve().parents[2] / "cache"
-CACHE_VERSION = "verified-card-v2"
+CACHE_VERSION = "verified-card-v6"
 
 
 def make_cache_key(masked_text: str, language: str) -> str:
