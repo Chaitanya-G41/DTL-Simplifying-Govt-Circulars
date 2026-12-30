@@ -196,7 +196,7 @@ export default function CircularCard({
         {hasUnverifiedCriticalFact && (
           <p className="status-pill status-warn" style={{ marginBottom: 10 }}>{t.audioBlocked}</p>
         )}
-        {!hasUnverifiedCriticalFact && <AudioPlayer script={card.audio_script} language={lang} />}
+        <AudioPlayer script={card.audio_script} language={lang} />
 
         <div className="row-actions" style={{ marginTop: 12 }}>
           {verifiedDeadline && parseDeadlineDate(calendarDate) && (

@@ -142,6 +142,9 @@ export default function App() {
       if (!resp.ok) {
         throw new Error(data.detail || `HTTP ${resp.status}`)
       }
+      if (data.card?.language !== targetLang) {
+        throw new Error(`The AI returned the wrong card language. Requested ${targetLang.toUpperCase()}; please retry.`)
+      }
       if (activeRequest.current !== controller) return
       setSimplifyData({ ...data, card: { ...data.card, document_id: data.document_id }, sourceFile, documentId })
       setLanguage(targetLang)
@@ -241,7 +244,7 @@ export default function App() {
           <div className="topbar-right">
             {installPrompt && (
               <button type="button" className="btn btn-sm" onClick={handleInstallPwa}>
-                Install App
+                {t.installApp}
               </button>
             )}
             <div className="header-badge" title="Backend API status">
@@ -258,14 +261,13 @@ export default function App() {
             <section className="card">
               <div className="card-header-row">
                 <div>
-                  <h2 className="hero-title">Understand any official circular in seconds</h2>
+                  <h2 className="hero-title">{t.home.heroTitle}</h2>
                   <p className="muted" style={{ margin: 0 }}>
-                    Upload a government PDF or paper photo. Get deadlines, required documents, steps,
-                    and fees with audio read-aloud.
+                    {t.home.heroSubtitle}
                   </p>
                 </div>
                 {capabilities && (
-                  <span className="status-pill status-ok">Max {capabilities.max_upload_mb} MB</span>
+                  <span className="status-pill status-ok">{t.home.maxMb(capabilities.max_upload_mb)}</span>
                 )}
               </div>
 
@@ -300,9 +302,9 @@ export default function App() {
                   </svg>
                 </div>
                 <span className="dropzone-title">
-                  Click to choose a circular or drag &amp; drop here
+                  {t.home.dropzoneTitle}
                 </span>
-                <span className="muted">Supports digital PDFs, scanned PDFs, and photos (.png, .jpg, .webp)</span>
+                <span className="muted">{t.home.dropzoneSubtitle}</span>
                 {file && (
                   <span className="dropzone-file">
                     {file.name} ({formatBytes(file.size)})
@@ -322,7 +324,7 @@ export default function App() {
 
               <div style={{ marginBottom: 14 }}>
                 <div className="muted" style={{ fontWeight: 700, marginBottom: 8 }}>
-                  Choose card &amp; audio language:
+                  {t.home.chooseLang}
                 </div>
                 <div className="lang-grid">
                   {LANGUAGES.map((l) => (
@@ -347,7 +349,7 @@ export default function App() {
                   checked={useDemoCache}
                   onChange={(e) => setUseDemoCache(e.target.checked)}
                 />
-                <span>Enable demo cache (off by default; use only for public demo circulars)</span>
+                <span>{t.home.enableDemoCache}</span>
               </label>
 
               <div className="row-actions">
@@ -357,10 +359,10 @@ export default function App() {
                   disabled={!file}
                   onClick={() => runSimplify(language)}
                 >
-                  Simplify Circular
+                  {t.home.simplifyBtn}
                 </button>
                 <button type="button" className="btn" onClick={handleLoadSample}>
-                  Preview Sample Card
+                  {t.home.previewSampleBtn}
                 </button>
                 {file && (
                   <button
@@ -372,7 +374,7 @@ export default function App() {
                       setSimplifyError('')
                     }}
                   >
-                    Clear File
+                    {t.home.clearFileBtn}
                   </button>
                 )}
               </div>
@@ -386,35 +388,32 @@ export default function App() {
 
             <aside className="sticky-col">
               <section className="card">
-                <h2>How It Works &amp; Trust Checks</h2>
+                <h2>{t.howItWorks.title}</h2>
                 <div className="list-stack" style={{ marginTop: 12 }}>
                   <div className="feature-step">
                     <span className="step-num">1</span>
                     <div>
-                      <strong>Local OCR &amp; Privacy Masking</strong>
+                      <strong>{t.howItWorks.step1Title}</strong>
                       <div className="muted">
-                        Photos never leave your machine for OCR. Aadhaar, phone, PAN, and account
-                        numbers are masked before text reaches the AI.
+                        {t.howItWorks.step1Desc}
                       </div>
                     </div>
                   </div>
                   <div className="feature-step">
                     <span className="step-num">2</span>
                     <div>
-                      <strong>Two-Key Verification</strong>
+                      <strong>{t.howItWorks.step2Title}</strong>
                       <div className="muted">
-                        Dates and money are checked by both regex rules and the LLM. Unclear values
-                        show <em>&ldquo;Verify with the office&rdquo;</em> instead of guessing.
+                        {t.howItWorks.step2Desc}
                       </div>
                     </div>
                   </div>
                   <div className="feature-step">
                     <span className="step-num">3</span>
                     <div>
-                      <strong>Receipts &amp; Audio Summary</strong>
+                      <strong>{t.howItWorks.step3Title}</strong>
                       <div className="muted">
-                        Tap any citation badge to jump to the original sentence, listen in 5
-                        languages, or export the deadline to your calendar.
+                        {t.howItWorks.step3Desc}
                       </div>
                     </div>
                   </div>
@@ -423,15 +422,15 @@ export default function App() {
 
               <section className="card">
                 <div className="card-header-row">
-                  <h2>System Readiness</h2>
+                  <h2>{t.readiness.title}</h2>
                   <span className={`status-pill ${health?.llm_configured ? 'status-ok' : 'status-warn'}`}>
-                    {health?.llm_configured ? 'API Key Set' : 'LLM Key Missing'}
+                    {health?.llm_configured ? t.readiness.keySet : t.readiness.keyMissing}
                   </span>
                 </div>
                 <p className="muted" style={{ margin: '4px 0 0' }}>
                   {health?.llm_configured
-                    ? `Using ${health.llm_provider} free tier. Ready to simplify uploaded circulars.`
-                    : 'Add GEMINI_API_KEY in .env to run live simplification, or click "Preview Sample Card" to inspect the Circular Card UI.'}
+                    ? t.readiness.readyDesc(health.llm_provider)
+                    : t.readiness.missingDesc}
                 </p>
               </section>
             </aside>
@@ -440,17 +439,17 @@ export default function App() {
 
         {screen === 'processing' && (
           <section className="card" style={{ maxWidth: 680, margin: '24px auto' }}>
-            <h2>Processing Circular in Memory</h2>
-            <p className="muted">Nothing is saved to disk. Photos stay on local OCR only.</p>
+            <h2>{t.processing.title}</h2>
+            <p className="muted">{t.processing.subtitle}</p>
             <div className="proc-steps">
               <div className={`proc-step ${procStep > 1 ? 'done' : procStep === 1 ? 'active' : ''}`}>
-                1. Reading PDF / running local OpenCV + Tesseract OCR
+                {t.processing.step1}
               </div>
               <div className={`proc-step ${procStep > 2 ? 'done' : procStep === 2 ? 'active' : ''}`}>
-                2. Masking Aadhaar, Phone, PAN &amp; Account numbers locally
+                {t.processing.step2}
               </div>
               <div className={`proc-step ${procStep === 3 ? 'active' : ''}`}>
-                3. Simplifying &amp; verifying dates/amounts (Two-Key Rule)
+                {t.processing.step3}
               </div>
             </div>
           </section>
@@ -459,17 +458,16 @@ export default function App() {
         {screen === 'card' && (
           !simplifyData?.card ? (
             <section className="card empty-state">
-              <h2>No Circular Simplified Yet</h2>
+              <h2>{t.empty.cardTitle}</h2>
               <p className="muted">
-                Upload a PDF or photo on the Upload tab, or open a sample preview to explore the
-                8-section Circular Card, Receipts, Checklist, Audio, and Calendar export.
+                {t.empty.cardDesc}
               </p>
               <div className="row-actions" style={{ justifyContent: 'center', marginTop: 14 }}>
                 <button type="button" className="btn btn-primary" onClick={() => setScreen('home')}>
-                  Go to Upload
+                  {t.empty.goToUpload}
                 </button>
                 <button type="button" className="btn" onClick={handleLoadSample}>
-                  Preview Sample Card
+                  {t.empty.previewCard}
                 </button>
               </div>
             </section>
@@ -479,8 +477,7 @@ export default function App() {
                 {simplifyError && <div role="alert" className="notice-banner">{simplifyError}</div>}
                 {simplifyData.isSamplePreview && (
                   <div className="notice-banner">
-                    <strong>Sample Preview:</strong> Showing a sample DoPT circular card so you can
-                    test Receipts, Checklist, Audio, and .ics export without an API key.
+                    <strong>{t.empty.sampleBannerTitle}</strong> {t.empty.sampleBannerDesc}
                   </div>
                 )}
                 {simplifyData.ocr_warnings?.length > 0 && (
@@ -528,17 +525,16 @@ export default function App() {
         {screen === 'receipts' && (
           !simplifyData?.sentences?.length ? (
             <section className="card empty-state">
-              <h2>No Source Sentences Loaded</h2>
+              <h2>{t.empty.receiptsTitle}</h2>
               <p className="muted">
-                Upload a circular first or load the sample card to inspect sentence receipts and page
-                positions.
+                {t.empty.receiptsDesc}
               </p>
               <div className="row-actions" style={{ justifyContent: 'center', marginTop: 14 }}>
                 <button type="button" className="btn btn-primary" onClick={() => setScreen('home')}>
-                  Go to Upload
+                  {t.empty.goToUpload}
                 </button>
                 <button type="button" className="btn" onClick={handleLoadSample}>
-                  Preview Sample Receipts
+                  {t.empty.previewReceipts}
                 </button>
               </div>
             </section>
@@ -557,14 +553,14 @@ export default function App() {
           <div className="grid-2">
             <section className="card">
               <div className="card-header-row">
-                <h2>Settings &amp; Privacy</h2>
+                <h2>{t.settings.title}</h2>
                 <span className={`status-pill ${health && !healthError ? 'status-ok' : 'status-err'}`}>
-                  {health ? `Connected (${health.llm_provider})` : `Offline (${healthError})`}
+                  {health ? t.settings.connected(health.llm_provider) : t.settings.offline(healthError)}
                 </span>
               </div>
 
               <div className="kv-grid">
-                <strong>Default Language</strong>
+                <strong>{t.settings.defaultLang}</strong>
                 <span>
                   <select
                     className="select-sm"
@@ -578,30 +574,30 @@ export default function App() {
                     ))}
                   </select>
                 </span>
-                <strong>LLM Key Status</strong>
+                <strong>{t.settings.llmKeyStatus}</strong>
                 <span>
                   {health?.llm_configured
-                    ? `Configured in .env (${health.llm_provider})`
-                    : 'Not set in .env yet'}
+                    ? t.settings.configuredInEnv(health.llm_provider)
+                    : t.settings.notSetInEnv}
                 </span>
-                <strong>Missing OCR Packs</strong>
+                <strong>{t.settings.missingOcrPacks}</strong>
                 <span>
                   {capabilities?.missing_target_ocr_langs?.length
                     ? capabilities.missing_target_ocr_langs.join(', ')
-                    : 'All 5 packs installed'}
+                    : t.settings.allPacksInstalled}
                 </span>
               </div>
 
               <div className="row-actions">
                 <button type="button" className="btn btn-sm" onClick={handleDeleteCache}>
-                  Delete Demo Cache
+                  {t.settings.deleteCache}
                 </button>
                 <button type="button" className="btn btn-sm" onClick={fetchStatus}>
-                  Re-check Backend
+                  {t.settings.recheckBackend}
                 </button>
                 {installPrompt && (
                   <button type="button" className="btn btn-primary btn-sm" onClick={handleInstallPwa}>
-                    Install PWA
+                    {t.settings.installPwa}
                   </button>
                 )}
               </div>
@@ -614,10 +610,9 @@ export default function App() {
             </section>
 
             <section className="card">
-              <h2>Developer &amp; Presentation Tools</h2>
+              <h2>{t.settings.devToolsTitle}</h2>
               <p className="muted" style={{ marginTop: 4 }}>
-                Optional diagnostic tools for OCR inspection, browser voice testing, and course
-                presentation mockups.
+                {t.settings.devToolsDesc}
               </p>
               <div className="lang-chips" style={{ marginTop: 10 }}>
                 <button
@@ -625,21 +620,21 @@ export default function App() {
                   className={`btn btn-sm ${devToolTab === 'ocr' ? 'btn-primary' : ''}`}
                   onClick={() => setDevToolTab(devToolTab === 'ocr' ? 'none' : 'ocr')}
                 >
-                  Raw Text &amp; OCR Inspector
+                  {t.settings.ocrInspector}
                 </button>
                 <button
                   type="button"
                   className={`btn btn-sm ${devToolTab === 'voice' ? 'btn-primary' : ''}`}
                   onClick={() => setDevToolTab(devToolTab === 'voice' ? 'none' : 'voice')}
                 >
-                  Browser Voice Test
+                  {t.settings.voiceTest}
                 </button>
                 <button
                   type="button"
                   className={`btn btn-sm ${devToolTab === 'whatsapp' ? 'btn-primary' : ''}`}
                   onClick={() => setDevToolTab(devToolTab === 'whatsapp' ? 'none' : 'whatsapp')}
                 >
-                  WhatsApp Flow Mockups
+                  {t.settings.whatsappMockups}
                 </button>
               </div>
             </section>
@@ -652,7 +647,7 @@ export default function App() {
       </main>
 
       <footer className="privacy-footer">
-        {t.disclaimer} Uploads, raw text, and personal IDs stay in memory only.
+        {t.disclaimer} {t.privacyFooter}
       </footer>
     </div>
   )

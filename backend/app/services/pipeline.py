@@ -2,13 +2,14 @@
 
 from dataclasses import asdict
 import hashlib
+import re
 from typing import Callable
 
 from .cache import load_demo_cache, save_demo_cache
 from .card_schema import CircularCard
 from .extractors import extract_amounts, extract_dates
 from .glossary import GLOSSARY_REVIEW_STATUS
-from .llm_client import generate_validated_card
+from .llm_client import card_language_error, generate_validated_card
 from .masking import mask_sensitive_text
 from .ocr import get_tesseract_language_status, run_local_ocr_on_bytes
 from .pdf_extract import ExtractedBlock, extract_pdf_blocks
@@ -25,36 +26,54 @@ _VERIFY_OFFICE_PHRASE = {
     "te": "(కార్యాలయంలో సరిచూడండి)",
 }
 
+_AUDIO_CAUTION = {
+    "en": "Some dates or amounts could not be verified. Please check the cited original before acting.",
+    "kn": "ಕೆಲವು ದಿನಾಂಕಗಳು ಅಥವಾ ಮೊತ್ತಗಳನ್ನು ದೃಢೀಕರಿಸಲಾಗಲಿಲ್ಲ. ಕ್ರಮ ಕೈಗೊಳ್ಳುವ ಮೊದಲು ಮೂಲ ದಾಖಲೆಯನ್ನು ಪರಿಶೀಲಿಸಿ.",
+    "hi": "कुछ तारीखों या राशियों की पुष्टि नहीं हो सकी। कार्रवाई से पहले मूल दस्तावेज़ जाँचें।",
+    "ta": "சில தேதிகள் அல்லது தொகைகளை உறுதிப்படுத்த முடியவில்லை. நடவடிக்கைக்கு முன் அசல் ஆவணத்தைச் சரிபார்க்கவும்.",
+    "te": "కొన్ని తేదీలు లేదా మొత్తాలను నిర్ధారించలేకపోయాము. చర్యకు ముందు అసలు పత్రాన్ని పరిశీలించండి.",
+}
+
+_DATE_WORD = re.compile(r"\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b", re.I)
+
 
 def _hide_unverified_critical(card: CircularCard) -> CircularCard:
     safe = card.model_copy(deep=True)
     lang = safe.language if safe.language in _VERIFY_OFFICE_PHRASE else "en"
     verify_phrase = _VERIFY_OFFICE_PHRASE[lang]
-    flagged = False
+    flagged_ids: set[str] = set()
 
     if safe.deadline.status == "check":
+        flagged_ids.update(safe.deadline.source_ids)
         safe.deadline.value = ""
         safe.deadline.normalized_date = ""
-        flagged = True
 
     for item in safe.money:
         if item.status == "check":
+            flagged_ids.update(item.source_ids)
             item.amount = ""
             item.text = ""
-            flagged = True
 
-    if flagged:
-        # Rejected facts can be repeated in other formats, scripts, or words.
-        # Keep citations and independently verified fields; withhold narrative.
-        safe.audio_script = ""
-        safe.title = verify_phrase
-        safe.issuing_body = ""
+    if safe.deadline.status == "check" or any(i.status == "check" for i in safe.money):
+        # Keep cited context readable. Mark prose sharing a flagged source so
+        # a translated paraphrase cannot silently present an uncertain fact.
         for section in (safe.applies_to, safe.documents, safe.steps, safe.warnings):
             for item in section:
-                item.text = verify_phrase
+                if flagged_ids.intersection(item.source_ids) and not item.text.startswith(verify_phrase):
+                    item.text = f"{verify_phrase} {item.text}"
+        spoken = [_AUDIO_CAUTION[lang]]
+        if safe.title and not re.search(r"\d", safe.title) and not _DATE_WORD.search(safe.title):
+            spoken.append(safe.title)
+        if safe.issuing_body and not any(ch.isdigit() for ch in safe.issuing_body):
+            spoken.append(safe.issuing_body)
+        for section in (safe.applies_to, safe.documents, safe.steps, safe.warnings):
+            for item in section:
+                if item.text:
+                    spoken.append(item.text)
         for item in safe.money:
             if item.status == "verified":
-                item.text = ""
+                spoken.append(" ".join(part for part in (item.text, item.amount) if part))
+        safe.audio_script = " ".join(spoken)
 
     return safe
 
@@ -167,10 +186,12 @@ def simplify_document_in_memory(
     if use_demo_cache:
         cached = load_demo_cache(masked_text=masked_text, language=language)
         if cached is not None:
-            from_cache = True
-            return {
+            cached_card = CircularCard.model_validate(cached["card"])
+            if cached_card.language == language and not card_language_error(cached_card, language):
+                from_cache = True
+                return {
                 **extracted,
-                "card": _hide_unverified_critical(CircularCard.model_validate(cached["card"])).model_dump(),
+                "card": _hide_unverified_critical(cached_card).model_dump(),
                 "two_key_notes": cached.get("two_key_notes", []),
                 "from_cache": True,
                 "review_status": GLOSSARY_REVIEW_STATUS,
@@ -179,7 +200,7 @@ def simplify_document_in_memory(
                     "Free-tier AI services may use submitted text for model training. "
                     "Upload only public circulars (personal IDs are masked before sending)."
                 ),
-            }
+                }
 
     raw_card = generate_validated_card(
         masked_sentences=sentences,
